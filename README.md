@@ -32,10 +32,21 @@ en gebruiken named volumes, dus er zijn geen extra rechten nodig.
 
 ### Unraid
 
-Gebruik de Compose Manager-plugin met de `docker-compose.yml` en `.env` uit deze repo. Je kunt
-de images ook als losse containers toevoegen. Zet ze dan in hetzelfde custom netwerk, geef de
-connector de netwerkalias `djbot-connector` (of zet `DJBOT_BRIDGE_HOST` op de containernaam)
-en koppel `/data` van elke container aan een eigen appdata-map die van uid 1000 is.
+Met de plugin **Docker Compose Manager** (te vinden onder Apps):
+
+1. Maak de appdata-mappen aan in de Unraid-terminal. De containers draaien als uid 1000:
+   ```bash
+   mkdir -p /mnt/user/appdata/dj-bot/connector /mnt/user/appdata/dj-bot/core
+   chown -R 1000:1000 /mnt/user/appdata/dj-bot
+   ```
+2. Ga naar **Docker → Compose → Add New Stack**, met de naam `dj-bot`.
+3. **Edit Stack → Compose File**: plak `deploy/unraid/docker-compose.yml`.
+   **Edit Stack → ENV File**: plak je ingevulde `.env` (zie `.env.example`).
+   `WEB_BIND=8090` zet de GUI op poort 8090.
+4. Kies **Compose Up**. Bij de eerste start downloadt de connector de TeamSpeak-client (±110 MB).
+   De GUI staat op `http://<nas-ip>:8090` (ook via het WebUI-icoontje).
+
+Updaten: **Compose Pull** en daarna **Compose Up**, of laat dat aan Watchtower of de Auto Update-plugin over.
 
 ## Overstappen van SinusBot
 
@@ -47,6 +58,16 @@ wordt het standaardkanaal van de bot:
 docker compose stop core
 docker compose run --rm -v /pad/naar/sinusbot/data:/import:ro core python -m djbot.importer /import
 docker compose start core
+```
+
+Op Unraid (containernaam `dj-bot`; pas het SinusBot-pad aan):
+
+```bash
+docker stop dj-bot
+docker run --rm -v /mnt/user/appdata/dj-bot/core:/data \
+  -v /mnt/user/appdata/sinusbot/data:/import:ro \
+  ghcr.io/bananenbaas/dj-bot-core:latest python -m djbot.importer /import
+docker start dj-bot
 ```
 
 De import is herhaalbaar: opnieuw draaien overschrijft de scriptinstellingen. Controleer daarna

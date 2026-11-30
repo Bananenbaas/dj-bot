@@ -1,0 +1,32 @@
+# dj-bot voor Unraid (Compose Manager-plugin). Data staat in appdata, zodat de
+# Appdata Backup-plugin het meeneemt. De mappen moeten van uid 1000 zijn (zie README).
+services:
+  connector:
+    image: ghcr.io/bananenbaas/dj-bot-connector-ts:latest
+    container_name: dj-bot-connector
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - /mnt/user/appdata/dj-bot/connector:/data
+    networks:
+      djbot:
+        aliases: [djbot-connector]
+
+  core:
+    image: ghcr.io/bananenbaas/dj-bot-core:latest
+    container_name: dj-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DJBOT_BRIDGE_HOST: djbot-connector
+    volumes:
+      - /mnt/user/appdata/dj-bot/core:/data
+    ports:
+      - "${WEB_BIND:-8090}:8080"
+    depends_on: [connector]
+    networks: [djbot]
+    labels:
+      net.unraid.docker.webui: "http://[IP]:[PORT:8090]/"
+
+networks:
+  djbot: {}
