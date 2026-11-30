@@ -10,6 +10,7 @@
     <dt>Gemini-sleutel</dt><dd>{% if key_set %}<span class="pill ok">ingesteld</span>{% else %}<span class="pill bad">ontbreekt</span> — zet <code>GEMINI_API_KEY</code> in <code>.env</code> (gratis via Google AI Studio) en herstart{% endif %}</dd>
     <dt>Wake word</dt><dd>{% if stt_ready %}<span class="pill ok">luistert lokaal</span>{% elif stt_error %}<span class="pill bad">fout</span> {{ stt_error }}{% elif values.ai_enabled and key_set %}<span class="pill warn">spraakmodel laden…</span>{% else %}<span class="pill warn">uit</span>{% endif %}</dd>
     {% if last_error %}<dt>Laatste fout</dt><dd class="error">{{ (last_error[0] * 1000)|int|time }} — {{ last_error[1] }}</dd>{% endif %}
+    {% if live_active %}<dt>Gesprek</dt><dd><span class="pill ok">bezig met {{ live_active }}</span></dd>{% endif %}
     <dt>Vragen vandaag</dt><dd>{{ usage }}{% if values.ai_daily_limit %} van {{ values.ai_daily_limit }}{% else %} (onbeperkt){% endif %}</dd>
   </dl>
   <p class="help">Johan luistert alleen lokaal naar het wake word. Pas daarna gaat dat ene audiofragment naar Google, samen
@@ -19,6 +20,29 @@
 <form method="post" action="/ai" class="card stack">
   <h2>Instellingen</h2>
   <label class="check"><input type="checkbox" name="ai_enabled" {% if values.ai_enabled %}checked{% endif %}> Johan luistert naar het wake word</label>
+  <div class="field {% if errors.ai_mode %}has-error{% endif %}">
+    <label for="ai_mode">Modus</label>
+    <select id="ai_mode" name="ai_mode">
+      <option value="qa" {% if values.ai_mode == "qa" %}selected{% endif %}>Vraag-antwoord: elke vraag met "Hé Johan", antwoord met je Piper-stem</option>
+      <option value="live" {% if values.ai_mode == "live" %}selected{% endif %}>Gesprek (Live): na "Hé Johan" doorpraten en onderbreken, met een Google-stem</option>
+    </select>
+    <p class="help">In de gespreksmodus gaat na "Hé Johan" de stem van die ene persoon live naar Google, tot het gesprek na een stilte sluit. Anderen blijven lokaal.</p>
+  </div>
+  <div class="field {% if errors.ai_live_voice %}has-error{% endif %}">
+    <label for="ai_live_voice">Stem in gespreksmodus</label>
+    <select id="ai_live_voice" name="ai_live_voice">
+      {% for v in live_voices %}<option value="{{ v }}" {% if values.ai_live_voice == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+    </select>
+    <p class="help">Een accent vraag je via de persoonlijkheid, bijv. "Je praat plat Rotterdams met een Haags accent en zegt 'ff', 'hè' en 'gozert'."</p>
+  </div>
+  <div class="field {% if errors.ai_live_model %}has-error{% endif %}">
+    <label for="ai_live_model">Live-model</label>
+    <input id="ai_live_model" name="ai_live_model" value="{{ values.ai_live_model }}" maxlength="80">
+  </div>
+  <div class="field {% if errors.ai_live_idle %}has-error{% endif %}">
+    <label for="ai_live_idle">Gesprek sluit na zoveel seconden stilte</label>
+    <input id="ai_live_idle" name="ai_live_idle" type="number" min="5" max="120" value="{{ values.ai_live_idle }}">
+  </div>
   <div class="field {% if errors.ai_model %}has-error{% endif %}">
     <label for="ai_model">Model</label>
     <input id="ai_model" name="ai_model" value="{{ values.ai_model }}" maxlength="80">

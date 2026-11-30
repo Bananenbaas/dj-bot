@@ -5,3 +5,4 @@ python-multipart==0.0.34
 tzdata==2026.6
 piper-tts==1.8.0
 vosk==0.3.45
+websockets==17.4

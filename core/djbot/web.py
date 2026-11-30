@@ -22,6 +22,7 @@ import re
 from . import sounds as sound_store
 from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
+from .ai.live import VOICES as LIVE_VOICES
 from .runtime import HOME_MODES, Bot, Client
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
@@ -466,6 +467,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "stt_error": a.stt.error,
             "last_error": a.last_error,
             "default_persona": DEFAULT_PERSONA,
+            "live_voices": LIVE_VOICES,
+            "live_active": a.live.client.nick if a.live is not None and a.live.active else None,
             "diag_log": [r for r in db.recent_log(300) if r["source"] == "diagnose"][:40],
         }
 
@@ -503,6 +506,15 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         wake = [w.lower() for w in lines("ai_wake_words", 10, 20)]
         if not wake or any(not re.fullmatch(r"[a-zà-ÿ]{2,20}", w) for w in wake):
             errors["ai_wake_words"] = "één woord per regel, alleen letters"
+        mode = str(form.get("ai_mode", "qa"))
+        if mode not in ("qa", "live"):
+            errors["ai_mode"] = "ongeldige keuze"
+        live_model = str(form.get("ai_live_model", "")).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", live_model):
+            errors["ai_live_model"] = "ongeldige modelnaam"
+        live_voice = str(form.get("ai_live_voice", ""))
+        if live_voice not in LIVE_VOICES:
+            errors["ai_live_voice"] = "onbekende stem"
         ack = " ".join(str(form.get("ai_ack", "")).split())
         if len(ack) > 100:
             errors["ai_ack"] = "maximaal 100 tekens"
@@ -512,6 +524,10 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_fallback_model": fallback,
             "ai_persona": persona,
             "ai_wake_words": wake,
+            "ai_mode": mode,
+            "ai_live_model": live_model,
+            "ai_live_voice": live_voice,
+            "ai_live_idle": number("ai_live_idle", 5, 120),
             "ai_ack": ack,
             "ai_max_sentences": number("ai_max_sentences", 1, 10),
             "ai_chat_reply": form.get("ai_chat_reply") == "on",

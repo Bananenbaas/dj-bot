@@ -116,6 +116,13 @@ Verschillen met SinusBot:
    stem. Zeg je alleen "Hé Johan", dan zegt hij "Ja?" en wacht hij 8 seconden op je vraag.
    "Johan, stop" onderbreekt hem.
 
+Twee modi (AI-pagina):
+
+- **Vraag-antwoord:** elke vraag begint met "Hé Johan"; Johan antwoordt met je Piper-stem (±2 s).
+- **Gesprek (Live):** na één "Hé Johan" kun je doorpraten en Johan onderbreken. Hij antwoordt binnen ±1 s
+  met een Google-stem (bijv. Orus). Een accent vraag je via de persoonlijkheid ("praat plat Rotterdams …").
+  Het gesprek sluit na een stilte.
+
 Extra:
 
 - **Mensen** (menu): geef iemand met een lastige naam een uitspraak, bijv. `Sn1p3r_0wn3d` → "Sniper".
@@ -130,7 +137,8 @@ Privacy:
 
 - Johan luistert lokaal mee. Een klein Nederlands spraakmodel (Vosk) zoekt in de eerste
   seconden van elke zin naar het wake word.
-- Alleen een zin met het wake word gaat als audiofragment naar Google. Bij de gratis versie mag
+- Alleen een zin met het wake word gaat als audiofragment naar Google. In de gespreksmodus gaat daarna de
+  stem van die ene persoon live naar Google, tot het gesprek sluit; anderen niet. Bij de gratis versie mag
   Google die gebruiken om hun modellen te verbeteren.
 - Audio wordt nergens opgeslagen. Het logboek bevat wel de vraag en het antwoord in tekst.
 - Met een vraag gaan ook de uitspraaknamen van de mensen in het kanaal mee, plus wat Johan over hen onthoudt.

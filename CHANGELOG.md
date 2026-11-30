@@ -7,6 +7,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- AI-gespreksmodus (Gemini Live): na "Hé Johan" kun je doorpraten, ook zonder wake word, en Johan onderbreken.
+  Hij antwoordt binnen ±1 s met een Google-stem (standaard Orus). Alleen de audio van de persoon die Johan
+  aansprak gaat live naar Google; het gesprek sluit na een instelbare stilte (standaard 15 s, maximaal 5 min).
+  "Onthoud dat …" werkt via een functie-aanroep. Kies "Gesprek (Live)" of "Vraag-antwoord" op de AI-pagina.
 - AI-diagnose: op de AI-pagina een of meer UID's kiezen. Johan logt dan alleen voor die personen wat het
   lokale spraakmodel per zin verstond, en of het wake word gevonden werd. Het resultaat staat op de AI-pagina.
 - Pagina **Mensen**: iedereen die Johan op de server zag, met UID, een **uitspraaknaam** (gebruikt bij

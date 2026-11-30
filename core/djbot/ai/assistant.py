@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from . import gemini
-from .listener import Detection, Listener, wav_bytes
+from .live import LiveSession
+from .listener import Detection, Listener, to_16k, wav_bytes
 from .stt import LocalSTT
 
 if TYPE_CHECKING:
@@ -38,6 +39,10 @@ AI_DEFAULTS = {
     "ai_daily_limit": 200,
     "ai_allowed_uids": [],
     "ai_diag_uids": [],
+    "ai_mode": "qa",
+    "ai_live_model": "gemini-3.8-live",
+    "ai_live_voice": "Orus",
+    "ai_live_idle": 15,
     "ai_share_names": True,
     "ai_memory": True,
 }
@@ -62,6 +67,9 @@ class Assistant:
         self.last_use: dict[str, float] = {}
         self._busy = asyncio.Lock()
         self.last_error: tuple[float, str] | None = None
+        self.live: LiveSession | None = None
+        self.listener.route_voice = self._route_voice
+        self.listener.route_end = self._route_end
 
     def setting(self, key: str):
         return self.bot.db.get_setting(key, AI_DEFAULTS[key])
@@ -75,6 +83,8 @@ class Assistant:
         # configure() leegt de sprekers, zodat een gewijzigde UID-lijst direct geldt.
         self.listener.configure(False, [])
         self.listener.configure(enabled, self.setting("ai_wake_words"))
+        if not enabled or self.setting("ai_mode") != "live":
+            await self.stop_live()
         if enabled and not self.stt.ready:
             await asyncio.to_thread(self.stt.load)
 
@@ -175,13 +185,87 @@ class Assistant:
 
     # --- verwerking ---
 
+    # --- gespreksmodus (Live) ---
+
+    def _route_voice(self, clid: int, pcm48: bytes) -> bool:
+        live = self.live
+        if live is not None and live.active and live.clid == clid:
+            live.feed(pcm48)
+            return True
+        return False
+
+    def _route_end(self, clid: int) -> bool:
+        live = self.live
+        if live is not None and live.active and live.clid == clid:
+            live.end_of_speech()
+            return True
+        return False
+
+    def _live_system(self, speaker, people_text: str) -> str:
+        now = datetime.now(ZoneInfo(self.bot.cfg.timezone))
+        stamp = f"{DAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}, {now:%H:%M}"
+        n = int(self.setting("ai_max_sentences") or 3)
+        return (
+            f"{self.setting('ai_persona')}\n\n"
+            "Regels:\n"
+            f"- Je voert een gesproken gesprek in een TeamSpeak-kanaal met P1 ({self.bot.spoken_name(speaker)}). "
+            "Het begint met 'Hé Johan'. Zegt iemand alleen 'Hé Johan', vraag dan kort wat er is.\n"
+            f"- Praat Nederlands tenzij in een andere taal gevraagd; spreektaal, maximaal {n} korte zinnen per beurt.\n"
+            "- Je kunt geen muziek of liedjes afspelen; beloof dat ook niet. Je hebt geen internet.\n"
+            "- Spreek mensen aan met de naam uit de lijst hieronder.\n"
+            + ("- Vraagt iemand je iets te onthouden ('onthoud dat ...'), gebruik dan de functie 'onthoud' met het "
+               "id van de persoon over wie het gaat.\n" if self.setting("ai_memory") else "")
+            + f"- Het is nu {stamp} (Nederlandse tijd).\n\n"
+            f"Mensen in het kanaal:\n{people_text}"
+        )
+
+    async def _start_live(self, client, det: Detection) -> None:
+        if self.live is not None and self.live.active:
+            if self.live.clid != client.clid:
+                self.bot.db.log("info", "ai", f"{client.nick} genegeerd: gesprek met {self.live.client.nick} loopt")
+            return
+        key = api_key()
+        if not key:
+            self.bot.db.log("error", "ai", "GEMINI_API_KEY ontbreekt")
+            return
+        self.last_use[client.uid] = time.monotonic()
+        self._count()
+        people_text, ids = self._people(client)
+        session = LiveSession(
+            self.bot, client, key, self.setting("ai_live_model"), self.setting("ai_live_voice"),
+            self._live_system(client, people_text), ids, int(self.setting("ai_live_idle") or 15),
+            bool(self.setting("ai_memory")), self._live_ended,
+        )
+        self.live = session
+        first = det.pcm16k
+        extra = self.listener.take_buffered(client.clid)
+        if extra:
+            first += to_16k(extra)
+        session.start(first)
+
+    def _live_ended(self, session: LiveSession) -> None:
+        if self.live is session:
+            self.live = None
+
+    async def stop_live(self) -> None:
+        if self.live is not None:
+            await self.live.close("gestopt")
+
     async def _on_detection(self, det: Detection) -> None:
         client = self.bot.state.clients.get(det.clid)
         if client is None or det.clid == self.bot.state.me:
             return
         if det.kind == "stop":
             await self.bot.player.stop()
+            await self.stop_live()
             self.bot.db.log("info", "ai", f"{client.nick} zei stop")
+            return
+        if self.setting("ai_mode") == "live":
+            reason = self._allowed(client.uid)
+            if reason:
+                self.bot.db.log("info", "ai", f"gesprek met {client.nick} niet gestart: {reason}")
+                return
+            await self._start_live(client, det)
             return
         reason = self._allowed(client.uid)
         if reason:

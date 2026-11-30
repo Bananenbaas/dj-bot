@@ -33,6 +33,9 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/listener.py    per spreker bufferen → uiting (talk-event / 0,8 s stilte) → 48→16 kHz →
                           transcriptie eerste 5 s → question / wake_only / stop / followup
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
+  djbot/ai/live.py        gespreksmodus: Gemini Live via websocket (gemini-3.8-live), audio van één spreker
+                          (route_voice/route_end in Listener), antwoord 24→48 kHz direct naar de bridge,
+                          'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min
   djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
   tabellen people/memories   uitspraaknaam + binnenkomgeluid per UID (Bot.spoken_name), max 20 feiten p.p.
@@ -105,6 +108,14 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   billing met prepaid tegoed aan; dan geldt de gratis tier niet. Dit geldt voor het hele project
   en alle modellen → een sleutel uit een project zonder billing, of tegoed bijkopen. De GUI toont
   dit als "Laatste fout".
+- **Live API antwoordt niet na de eerste zin** → `audioStreamEnd` sluit geen beurt af; de server-VAD
+  herkent het einde aan stilte, en TeamSpeak stuurt geen stilte → na elke beurt 1 s nullen sturen
+  (`END_SILENCE_CHUNKS`; ook als vangnet na 0,8 s zonder audio).
+- **Live API met `responseModalities: TEXT`** → 1007 "not supported" bij gemini-3.8-live (alleen audio).
+  Een eigen stem (Piper) kan dus alleen via de output-transcriptie.
+- **Testen met bridge_probe: spreken en opnemen in twee processen tegelijk** → de bridge accepteert maar
+  één verbinding, dus het tweede proces wacht tot het eerste klaar is → één verbinding voor spreken en
+  luisteren (converse-script).
 - **Uitklapblok (`<details>`) zonder pijltje** → `display:flex` op `summary` verbergt de marker →
   summary niet als flex stylen.
 - **Na "Hé Johan" pikte de vervolgvraag gelach of ruis op** → Gemini gaf `heard` leeg terug maar

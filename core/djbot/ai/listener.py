@@ -80,6 +80,9 @@ class Listener:
         self.should_listen = should_listen
         # diagnose(clid, duur, verstaan, uitkomst): alleen aangeroepen voor wie diagnose aan heeft.
         self.diagnose = diagnose
+        # Gespreksmodus: audio van de gesprekspartner gaat rechtstreeks naar de sessie.
+        self.route_voice: Callable[[int, bytes], bool] | None = None
+        self.route_end: Callable[[int], bool] | None = None
         self.enabled = False
         self.wake_words: set[str] = {"johan"}
         self.speakers: dict[int, Speaker] = {}
@@ -101,6 +104,8 @@ class Listener:
     # --- invoer van de bridge (moet snel zijn) ---
 
     def on_voice(self, clid: int, pcm48: bytes) -> None:
+        if self.route_voice and self.route_voice(clid, pcm48):
+            return
         if not self.enabled or not self.stt.ready:
             return
         sp = self.speakers.get(clid)
@@ -116,7 +121,18 @@ class Listener:
 
     def on_talk(self, clid: int, talking: bool) -> None:
         if not talking:
+            if self.route_end and self.route_end(clid):
+                return
             self._finish(clid)
+
+    def take_buffered(self, clid: int) -> bytes:
+        """Audio die al binnenkwam na de wake-zin (gaat naar de gespreksessie)."""
+        sp = self.speakers.get(clid)
+        if not sp or not sp.chunks:
+            return b""
+        pcm = b"".join(sp.chunks)
+        sp.chunks, sp.samples = [], 0
+        return pcm
 
     def forget(self, clid: int) -> None:
         self.speakers.pop(clid, None)
