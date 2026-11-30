@@ -123,6 +123,9 @@ Extra:
 - "Hé Johan, onthoud dat Sanne altijd thee drinkt": Johan onthoudt dat en gebruikt het later.
 - Johan weet wie er in het kanaal zit ("Hé Johan, wie zijn er allemaal?").
 
+Reageert Johan niet op iemand? Zet onder **AI → Diagnose** de UID van die persoon (staat bij Mensen).
+Op de AI-pagina zie je dan per zin wat het lokale spraakmodel verstond. Maak het veld daarna weer leeg.
+
 Privacy:
 
 - Johan luistert lokaal mee. Een klein Nederlands spraakmodel (Vosk) zoekt in de eerste

@@ -73,10 +73,13 @@ Handler = Callable[[Detection], Awaitable[None]]
 
 
 class Listener:
-    def __init__(self, stt: LocalSTT, handler: Handler, should_listen: Callable[[int], bool]):
+    def __init__(self, stt: LocalSTT, handler: Handler, should_listen: Callable[[int], bool],
+                 diagnose: Callable[[int, float, str, str], None] | None = None):
         self.stt = stt
         self.handler = handler
         self.should_listen = should_listen
+        # diagnose(clid, duur, verstaan, uitkomst): alleen aangeroepen voor wie diagnose aan heeft.
+        self.diagnose = diagnose
         self.enabled = False
         self.wake_words: set[str] = {"johan"}
         self.speakers: dict[int, Speaker] = {}
@@ -149,16 +152,20 @@ class Listener:
         pcm16 = await asyncio.to_thread(to_16k, pcm48)
         if armed:
             # Vervolgvraag na alleen "Hé Johan": geen wake word nodig.
+            if self.diagnose:
+                self.diagnose(clid, len(pcm16) / 2 / OUT_RATE, "", "vervolgvraag, direct naar Gemini")
             await self.handler(Detection(clid, pcm16, [], "followup"))
             return
         window = pcm16[: int(WAKE_WINDOW_S * OUT_RATE) * 2]
         words = await asyncio.to_thread(self.stt.transcribe, window)
         tokens = [normalize(w.get("word", "")) for w in words]
         hits = [i for i, t in enumerate(tokens) if t in self.wake_words]
+        duration = len(pcm16) / 2 / OUT_RATE
         if not hits:
             log.debug("no wake word in: %s", " ".join(tokens))
+            if self.diagnose:
+                self.diagnose(clid, duration, " ".join(tokens), "geen wake word")
             return
-        duration = len(pcm16) / 2 / OUT_RATE
         rest = [t for t in tokens[hits[0] + 1:] if t]
         if rest and len(tokens) <= 4 and set(rest) & STOP_WORDS:
             kind = "stop"
@@ -167,4 +174,6 @@ class Listener:
         else:
             kind = "question"
         log.info("wake word from clid %d: %s (%s)", clid, " ".join(tokens), kind)
+        if self.diagnose:
+            self.diagnose(clid, duration, " ".join(tokens), f"wake word → {kind}")
         await self.handler(Detection(clid, pcm16, tokens, kind))

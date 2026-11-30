@@ -7,6 +7,8 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- AI-diagnose: op de AI-pagina een of meer UID's kiezen. Johan logt dan alleen voor die personen wat het
+  lokale spraakmodel per zin verstond, en of het wake word gevonden werd. Het resultaat staat op de AI-pagina.
 - Pagina **Mensen**: iedereen die Johan op de server zag, met UID, een **uitspraaknaam** (gebruikt bij
   Welkom, Doei en de AI), een **binnenkomgeluid** per persoon en wat Johan over die persoon onthoudt
   (bekijken, toevoegen, wissen).

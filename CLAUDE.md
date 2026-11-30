@@ -116,6 +116,14 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   3.5 Flash Lite (dat bleek uit het verbruik in AI Studio), dus de reserve 3.5 Flash Lite gebruikte hetzelfde
   quotum → standaardreserve `gemini-3.1-flash-lite`, met een eigen quotum. Gratis tier op 30-11-2026:
   Lite-modellen 15 per minuut / 500 per dag, 3.8 Flash 5 per minuut / 20 per dag.
+- **Wake word werkt goed op testzinnen, maar slecht op echte TS-spraak van sommige mensen** (30-11-2026,
+  eigenaar: "euro die de lul", "club vloer leesbril praten"; ook een afgekapt begin bij spraakactivatie)
+  → eerst echte gegevens verzamelen met de diagnose per UID (AI-pagina), daarna gericht varianten toevoegen.
+  **Whisper (faster-whisper base/small) is geprobeerd en verworpen**: op de testset slechter dan Vosk
+  (83–85 % tegen 92 % herkend, 7–8 tegen 2 keer vals alarm; met de hotword-bias maakt het van "Joran" en
+  "Johanna" juist "Johan") en veel zwaarder. Code staat in `git stash` ("whisper-experiment").
+- **Deze Claude-sessie draait in een VM op de NAS van de eigenaar** → zware tests (modelevaluaties) belasten
+  hun server zichtbaar. Klein houden, `--cpus` begrenzen en na een onderbreking resten opruimen.
 - **`addressed` wordt door het Lite-model niet streng toegepast** (ook "ik ga koffie halen" kreeg
   true) → het lokale wake word is de echte poort; `addressed` is alleen een extra vangnet.
 - **Unraid zonder compose: core vindt de connector niet na een herstart van Docker** → het eigen netwerk

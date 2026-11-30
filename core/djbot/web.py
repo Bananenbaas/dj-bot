@@ -466,6 +466,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "stt_error": a.stt.error,
             "last_error": a.last_error,
             "default_persona": DEFAULT_PERSONA,
+            "diag_log": [r for r in db.recent_log(300) if r["source"] == "diagnose"][:40],
         }
 
     @app.get("/ai")
@@ -517,6 +518,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_user_cooldown": number("ai_user_cooldown", 0, 3600),
             "ai_daily_limit": number("ai_daily_limit", 0, 1000000),
             "ai_allowed_uids": lines("ai_allowed_uids", 200, 64),
+            "ai_diag_uids": lines("ai_diag_uids", 10, 64),
             "ai_share_names": form.get("ai_share_names") == "on",
             "ai_memory": form.get("ai_memory") == "on",
         }

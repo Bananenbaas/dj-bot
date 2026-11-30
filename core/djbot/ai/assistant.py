@@ -37,6 +37,7 @@ AI_DEFAULTS = {
     "ai_user_cooldown": 5,
     "ai_daily_limit": 200,
     "ai_allowed_uids": [],
+    "ai_diag_uids": [],
     "ai_share_names": True,
     "ai_memory": True,
 }
@@ -56,7 +57,7 @@ class Assistant:
     def __init__(self, bot: "Bot"):
         self.bot = bot
         self.stt = LocalSTT(bot.cfg.data_dir / "models")
-        self.listener = Listener(self.stt, self._on_detection, self._may_listen)
+        self.listener = Listener(self.stt, self._on_detection, self._may_listen, self._diagnose)
         self.history: deque[tuple[float, dict, dict]] = deque(maxlen=HISTORY_TURNS)
         self.last_use: dict[str, float] = {}
         self._busy = asyncio.Lock()
@@ -76,6 +77,13 @@ class Assistant:
         self.listener.configure(enabled, self.setting("ai_wake_words"))
         if enabled and not self.stt.ready:
             await asyncio.to_thread(self.stt.load)
+
+    def _diagnose(self, clid: int, duration: float, heard: str, outcome: str) -> None:
+        """Alleen voor UID's met diagnose aan: wat het lokale model verstond (voor tests)."""
+        client = self.bot.state.clients.get(clid)
+        if client is None or client.uid not in self.setting("ai_diag_uids"):
+            return
+        self.bot.db.log("info", "diagnose", f"{client.nick} ({duration:.1f} s): \"{heard or '(niets)'}\" → {outcome}")
 
     def _may_listen(self, clid: int) -> bool:
         client = self.bot.state.clients.get(clid)

@@ -66,8 +66,22 @@
     <label for="ai_allowed_uids">Alleen deze UID's (één per regel, leeg = iedereen)</label>
     <textarea id="ai_allowed_uids" name="ai_allowed_uids" rows="3">{{ values.ai_allowed_uids|join("\n") }}</textarea>
   </div>
+  <h2>Diagnose</h2>
+  <div class="field {% if errors.ai_diag_uids %}has-error{% endif %}">
+    <label for="ai_diag_uids">Laat zien wat Johan verstaat van deze UID's (één per regel)</label>
+    <textarea id="ai_diag_uids" name="ai_diag_uids" rows="2">{{ values.ai_diag_uids|join("\n") }}</textarea>
+    <p class="help">Voor testen: Johan logt per zin wat het lokale spraakmodel van deze personen verstond en of hij "Johan" hoorde. Alleen van deze UID's; je eigen UID staat bij Mensen. Maak het veld leeg als je klaar bent.</p>
+  </div>
   <div><button class="primary">Opslaan</button></div>
 </form>
+{% if diag_log %}
+<section class="card">
+  <h2>Diagnose: laatst verstaan</h2>
+  <table class="log">
+    <tbody>{% for e in diag_log %}<tr><td>{{ e.ts|time }}</td><td>{{ e.message }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
 <section class="card">
   <h2>Testvraag</h2>
   <p class="help">Stelt een getypte vraag aan het model; Johan spreekt het antwoord uit in zijn kanaal. Telt mee voor de daglimiet.</p>
