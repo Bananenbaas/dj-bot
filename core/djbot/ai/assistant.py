@@ -95,6 +95,14 @@ class Assistant:
             return
         self.bot.db.log("info", "diagnose", f"{client.nick} ({duration:.1f} s): \"{heard or '(niets)'}\" → {outcome}")
 
+    def text_allowed(self, uid: str) -> str | None:
+        """Voor getypte vragen (!johan): AI aan, sleutel aanwezig en binnen de limieten."""
+        if not self.setting("ai_enabled"):
+            return "AI staat uit"
+        if not api_key():
+            return "geen sleutel"
+        return self._allowed(uid)
+
     def _may_listen(self, clid: int) -> bool:
         client = self.bot.state.clients.get(clid)
         allowed = self.setting("ai_allowed_uids")

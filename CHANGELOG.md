@@ -7,6 +7,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- Script **Chatcommando's** (kanaalchat of privébericht aan Johan): `!zeg <tekst>`, `!geluid <naam>`
+  (een deel van de naam is genoeg), `!geluiden`, `!johan <vraag>` (AI, telt mee voor de daglimiet), `!stop` en
+  `!help`. Per commando aan of uit te zetten, met wachttijd per persoon en een optionele UID-lijst. BBCode
+  in berichten wordt genegeerd.
 - AI-gespreksmodus (Gemini Live): na "Hé Johan" kun je doorpraten, ook zonder wake word, en Johan onderbreken.
   Hij antwoordt binnen ±1 s met een Google-stem (standaard Orus). Alleen de audio van de persoon die Johan
   aansprak gaat live naar Google; het gesprek sluit na een instelbare stilte (standaard 15 s, maximaal 5 min).

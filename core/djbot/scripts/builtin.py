@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -210,4 +212,85 @@ class FollowMe(Script):
             await self.bot.move(to_channel, "")
 
 
-BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe]
+BBCODE_RE = re.compile(r"\[/?[a-zA-Z]+(=[^\]]*)?\]")
+
+
+class ChatCommands(Script):
+    id = "chat"
+    name = "Chatcommando's"
+    description = "Commando's in de kanaalchat of als privébericht aan Johan: !zeg, !geluid, !johan, !stop, !help."
+    fields = [
+        Field("allow_say", "!zeg <tekst>: Johan spreekt de tekst uit", "bool", default=True),
+        Field("allow_sound", "!geluid <naam> en !geluiden: geluid uit de bibliotheek", "bool", default=True),
+        Field("allow_ai", "!johan <vraag>: vraag aan de AI (telt mee voor de daglimiet)", "bool", default=True),
+        Field("allow_stop", "!stop: stopt wat Johan zegt of speelt", "bool", default=True),
+        Field("cooldown", "Wachttijd per persoon tussen commando's (seconden)", "number", default=3, min=0, max=600),
+        Field("uids", "Alleen deze UID's (één per regel, leeg = iedereen)", "lines"),
+    ]
+
+    async def start(self):
+        self._last: dict[str, float] = {}
+
+    async def _reply(self, clid: int, text: str) -> None:
+        await self.bot.chat_client(clid, text)
+
+    async def on_text(self, event: dict) -> None:
+        clid = int(event.get("from", 0))
+        if not clid or clid == self.bot.state.me:
+            return
+        msg = BBCODE_RE.sub("", str(event.get("msg", ""))).strip()
+        if not msg.startswith("!"):
+            return
+        cmd, _, arg = msg[1:].partition(" ")
+        cmd, arg = cmd.lower(), " ".join(arg.split())[:300]
+        uid = str(event.get("from_uid", ""))
+        if self.s["uids"] and uid not in self.s["uids"]:
+            return
+        if cmd not in ("help", "geluiden"):
+            now = time.monotonic()
+            if now - self._last.get(uid, 0) < int(self.s["cooldown"] or 0):
+                return
+            self._last[uid] = now
+
+        if cmd == "help":
+            parts = []
+            if self.s["allow_say"]:
+                parts.append("!zeg <tekst>")
+            if self.s["allow_sound"]:
+                parts += ["!geluid <naam>", "!geluiden"]
+            if self.s["allow_ai"]:
+                parts.append("!johan <vraag>")
+            if self.s["allow_stop"]:
+                parts.append("!stop")
+            await self._reply(clid, "Commando's: " + ", ".join(parts))
+        elif cmd == "zeg" and self.s["allow_say"]:
+            if arg:
+                self.info(f"{event.get('from_nick', '?')}: !zeg {arg[:80]}")
+                await self.bot.say(arg[:200], source=self.id)
+        elif cmd == "geluiden" and self.s["allow_sound"]:
+            titles = [r["title"] for r in self.bot.db.list_sounds()]
+            await self._reply(clid, "Geluiden: " + (", ".join(titles) if titles else "(geen)"))
+        elif cmd == "geluid" and self.s["allow_sound"]:
+            needle = arg.lower()
+            rows = self.bot.db.list_sounds()
+            match = next((r for r in rows if r["title"].lower() == needle), None) or \
+                next((r for r in rows if needle and needle in r["title"].lower()), None)
+            if match:
+                await self.bot.play_sound(match["id"], source=self.id)
+            else:
+                await self._reply(clid, f"Geen geluid gevonden voor '{arg}'. Typ !geluiden voor de lijst.")
+        elif cmd == "johan" and self.s["allow_ai"] and arg:
+            client = self.bot.state.clients.get(clid)
+            if client is None:
+                return
+            reason = self.bot.assistant.text_allowed(client.uid)
+            if reason:
+                await self._reply(clid, f"Johan kan nu niet antwoorden ({reason}).")
+                return
+            await self.bot.assistant.answer(client, text=arg)
+        elif cmd == "stop" and self.s["allow_stop"]:
+            await self.bot.player.stop()
+            await self.bot.bridge.clear_audio()
+
+
+BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe, ChatCommands]

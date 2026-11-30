@@ -102,6 +102,11 @@ Verschillen met SinusBot:
 - *Willekeurige berichten* en *Willekeurige geluiden* hebben een nieuwe optie: "alleen als er
   iemand in het kanaal is". Na de import staat die uit, net als bij SinusBot.
 
+## Chatcommando's
+
+Zet onder **Scripts** het script "Chatcommando's" aan. Daarna werken in de kanaalchat (of als privébericht
+aan Johan): `!zeg <tekst>`, `!geluid <naam>`, `!geluiden`, `!johan <vraag>`, `!stop` en `!help`.
+
 ## AI: "Hé Johan"
 
 1. Maak een gratis API-sleutel in [Google AI Studio](https://aistudio.google.com), in een project
