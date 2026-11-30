@@ -13,6 +13,18 @@ RESPONSE_SCHEMA = {
         "heard": {"type": "STRING", "description": "Letterlijke transcriptie van wat de spreker vroeg, zonder wekwoord."},
         "addressed": {"type": "BOOLEAN", "description": "Of de spreker Johan echt iets vraagt of zegt."},
         "answer": {"type": "STRING", "description": "Wat Johan hardop terugzegt; leeg als addressed false is."},
+        "remember": {
+            "type": "ARRAY",
+            "description": "Alleen als iemand expliciet vraagt iets te onthouden; anders leeg.",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "who": {"type": "STRING", "description": "Id van de persoon, bijv. P1."},
+                    "fact": {"type": "STRING", "description": "Kort feit in de derde persoon."},
+                },
+                "required": ["who", "fact"],
+            },
+        },
     },
     "required": ["heard", "addressed", "answer"],
 }
@@ -80,8 +92,13 @@ def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: 
         result = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise LLMError("Gemini gaf geen geldige JSON") from exc
+    remember = []
+    for item in result.get("remember") or []:
+        if isinstance(item, dict) and str(item.get("fact", "")).strip():
+            remember.append({"who": str(item.get("who", "")).strip(), "fact": str(item["fact"]).strip()})
     return {
         "heard": str(result.get("heard", "")).strip(),
         "addressed": bool(result.get("addressed", False)),
         "answer": str(result.get("answer", "")).strip(),
+        "remember": remember,
     }

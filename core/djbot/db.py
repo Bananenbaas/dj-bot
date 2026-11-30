@@ -32,7 +32,25 @@ CREATE TABLE IF NOT EXISTS log (
     message TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS log_ts ON log (ts);
+CREATE TABLE IF NOT EXISTS people (
+    uid        TEXT PRIMARY KEY,
+    nick       TEXT NOT NULL DEFAULT '',
+    spoken     TEXT NOT NULL DEFAULT '',
+    sound      TEXT,
+    first_seen INTEGER NOT NULL,
+    last_seen  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memories (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid        TEXT NOT NULL,
+    fact       TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memories_uid ON memories (uid);
 """
+
+MAX_MEMORIES_PER_PERSON = 20
 
 LOG_RETENTION_MS = 14 * 24 * 3600 * 1000
 LOG_MAX_ROWS = 5000
@@ -115,6 +133,53 @@ class Database:
 
     def rename_sound(self, sound_id: str, title: str) -> None:
         self.execute("UPDATE sounds SET title = ? WHERE id = ?", (title, sound_id))
+
+    # --- mensen ---
+
+    def seen_person(self, uid: str, nick: str) -> None:
+        if not uid:
+            return
+        now = now_ms()
+        self.execute(
+            "INSERT INTO people (uid, nick, first_seen, last_seen) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(uid) DO UPDATE SET nick = excluded.nick, last_seen = excluded.last_seen",
+            (uid, nick, now, now),
+        )
+
+    def get_person(self, uid: str) -> sqlite3.Row | None:
+        rows = self.query("SELECT * FROM people WHERE uid = ?", (uid,))
+        return rows[0] if rows else None
+
+    def list_people(self) -> list[sqlite3.Row]:
+        return self.query(
+            "SELECT p.*, (SELECT COUNT(*) FROM memories m WHERE m.uid = p.uid) AS memory_count "
+            "FROM people p ORDER BY p.last_seen DESC"
+        )
+
+    def update_person(self, uid: str, spoken: str, sound: str | None) -> None:
+        self.execute("UPDATE people SET spoken = ?, sound = ? WHERE uid = ?", (spoken, sound, uid))
+
+    def delete_person(self, uid: str) -> None:
+        self.execute("DELETE FROM memories WHERE uid = ?", (uid,))
+        self.execute("DELETE FROM people WHERE uid = ?", (uid,))
+
+    def add_memory(self, uid: str, fact: str, source: str) -> None:
+        self.execute(
+            "INSERT INTO memories (uid, fact, source, created_at) VALUES (?, ?, ?, ?)",
+            (uid, fact[:200], source, now_ms()),
+        )
+        # Oudste feiten vervallen boven het maximum.
+        self.execute(
+            "DELETE FROM memories WHERE uid = ? AND id NOT IN "
+            "(SELECT id FROM memories WHERE uid = ? ORDER BY id DESC LIMIT ?)",
+            (uid, uid, MAX_MEMORIES_PER_PERSON),
+        )
+
+    def memories(self, uid: str) -> list[sqlite3.Row]:
+        return self.query("SELECT * FROM memories WHERE uid = ? ORDER BY id", (uid,))
+
+    def delete_memory(self, memory_id: int, uid: str) -> None:
+        self.execute("DELETE FROM memories WHERE id = ? AND uid = ?", (memory_id, uid))
 
     # --- log ---
 

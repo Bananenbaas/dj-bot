@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ person.nick }}{% endblock %}
+{% block content %}
+<p><a href="/people">← Mensen</a></p>
+<h1>{{ person.nick or "?" }}</h1>
+<p class="muted"><span class="dot {% if online %}on{% endif %}"></span>{{ "online" if online else "offline" }} · laatst gezien {{ person.last_seen|time }} · UID <code>{{ person.uid }}</code>{% if person.spoken %} · uitspraak "{{ person.spoken }}"{% endif %}</p>
+<section class="card">
+  <h2>Wat Johan onthoudt</h2>
+  <p class="help">Johan onthoudt iets als iemand zegt "Hé Johan, onthoud dat …". Deze feiten gaan mee naar Gemini als deze persoon in het kanaal is. Maximaal 20; de oudste vervallen.</p>
+  {% if memories %}
+  <table class="list">
+    <tbody>
+    {% for m in memories %}
+      <tr>
+        <td>{{ m.fact }}<br><span class="muted">{{ m.created_at|time }} · {{ "via AI" if m.source == "ai" else "handmatig" }}</span></td>
+        <td><form hx-post="/people/memory/delete" hx-target="closest tr" hx-swap="outerHTML"><input type="hidden" name="uid" value="{{ person.uid }}"><input type="hidden" name="id" value="{{ m.id }}"><button class="danger" aria-label="Vergeten"><svg class="icon"><use href="#i-trash"/></svg></button></form></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nog niets.</p>{% endif %}
+  <form hx-post="/people/memory/add" hx-target="#flash" class="row wrap">
+    <input type="hidden" name="uid" value="{{ person.uid }}">
+    <label for="fact" class="sr-only">Nieuw feit</label>
+    <input id="fact" name="fact" placeholder="Houdt van thee" maxlength="200" required>
+    <button><svg class="icon"><use href="#i-plus"/></svg> Toevoegen</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Verwijderen</h2>
+  <p class="help">Wist deze persoon met uitspraak, binnenkomgeluid en herinneringen. Komt deze persoon weer online, dan verschijnt die opnieuw in de lijst, zonder deze gegevens.</p>
+  <form hx-post="/people/delete" hx-confirm="{{ person.nick }} en alles wat Johan over deze persoon weet verwijderen?"><input type="hidden" name="uid" value="{{ person.uid }}"><button class="danger">Verwijderen</button></form>
+</section>
+{% endblock %}

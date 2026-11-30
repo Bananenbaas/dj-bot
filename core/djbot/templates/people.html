@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Mensen{% endblock %}
+{% block content %}
+<h1>Mensen</h1>
+<p class="muted">Iedereen die Johan op de server heeft gezien. Met de uitspraak spreekt Johan namen goed uit (bijv. <code>Sn1p3r_0wn3d</code> → "Sniper"). Die wordt gebruikt bij Welkom, Doei en de AI.</p>
+<section class="card">
+  {% if people %}
+  <table class="list people">
+    <thead><tr><th scope="col">Naam op TS</th><th scope="col">Uitspraak</th><th scope="col">Binnenkomgeluid</th><th scope="col"><span class="sr-only">Acties</span></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td><span class="dot {% if p.uid in online %}on{% endif %}" title="{{ 'online' if p.uid in online else 'offline' }}"></span><a href="/people/view?uid={{ p.uid|urlencode }}">{{ p.nick or "?" }}</a>{% if p.memory_count %} <span class="muted">· {{ p.memory_count }} herinnering{{ "en" if p.memory_count != 1 }}</span>{% endif %}<br><code class="muted">{{ p.uid }}</code></td>
+        <td colspan="3">
+          <form hx-post="/people/save" hx-target="#flash" class="row wrap">
+            <input type="hidden" name="uid" value="{{ p.uid }}">
+            <label class="sr-only" for="s-{{ loop.index }}">Uitspraak</label>
+            <input id="s-{{ loop.index }}" name="spoken" value="{{ p.spoken }}" placeholder="{{ p.nick }}" maxlength="60">
+            <label class="sr-only" for="g-{{ loop.index }}">Binnenkomgeluid</label>
+            <select id="g-{{ loop.index }}" name="sound">
+              <option value="">— geen —</option>
+              {% for s in sounds %}<option value="{{ s.id }}" {% if p.sound == s.id %}selected{% endif %}>{{ s.title }}</option>{% endfor %}
+            </select>
+            <button class="primary">Opslaan</button>
+            <button type="button" hx-post="/people/say" hx-include="closest form" hx-target="#flash" aria-label="Uitspraak testen"><svg class="icon"><use href="#i-play"/></svg> Test</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nog niemand gezien. Zodra Johan verbonden is, verschijnen hier de mensen op de server.</p>{% endif %}
+</section>
+{% endblock %}

@@ -22,7 +22,7 @@ import re
 from . import sounds as sound_store
 from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
-from .runtime import HOME_MODES, Bot
+from .runtime import HOME_MODES, Bot, Client
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
 
@@ -379,6 +379,81 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
         return flash(request, "Testzin wordt uitgesproken.")
 
+    # --- mensen ---
+
+    def online_uids() -> dict[str, int]:
+        return {c.uid: c.channel for c in bot.state.clients.values() if c.uid}
+
+    def get_person_or_none(uid: str):
+        return db.get_person(uid) if uid and len(uid) <= 64 else None
+
+    @app.get("/people")
+    async def people_page(request: Request):
+        online = online_uids()
+        people = sorted(db.list_people(), key=lambda p: (p["uid"] not in online, -p["last_seen"]))
+        return render(request, "people.html", people=people, online=online, sounds=db.list_sounds())
+
+    @app.post("/people/save")
+    async def people_save(request: Request):
+        form = await request.form()
+        person = get_person_or_none(str(form.get("uid", "")))
+        if not person:
+            return flash(request, "Onbekende gebruiker.", error=True, status=404)
+        spoken = " ".join(str(form.get("spoken", "")).split())
+        if len(spoken) > 60:
+            return flash(request, "Uitspraak mag maximaal 60 tekens zijn.", error=True, status=400)
+        sound = str(form.get("sound", "")) or None
+        if sound and not db.get_sound(sound):
+            return flash(request, "Onbekend geluid.", error=True, status=400)
+        db.update_person(person["uid"], spoken, sound)
+        return flash(request, f"Opgeslagen voor {person['nick'] or person['uid']}.")
+
+    @app.post("/people/say")
+    async def people_say(request: Request):
+        form = await request.form()
+        person = get_person_or_none(str(form.get("uid", "")))
+        if not person:
+            return flash(request, "Onbekende gebruiker.", error=True, status=404)
+        spoken = " ".join(str(form.get("spoken", "")).split())[:60] or person["spoken"] or person["nick"]
+        if not await bot.say(f"Hallo {spoken}!", source="web"):
+            return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
+        return flash(request, f"Johan zegt: Hallo {spoken}!")
+
+    @app.get("/people/view")
+    async def person_page(request: Request, uid: str = ""):
+        person = get_person_or_none(uid)
+        if not person:
+            return RedirectResponse("/people", status_code=303)
+        return render(request, "person.html", nav="people", person=person, memories=db.memories(uid),
+                      online=uid in online_uids())
+
+    @app.post("/people/memory/add")
+    async def memory_add(request: Request):
+        form = await request.form()
+        person = get_person_or_none(str(form.get("uid", "")))
+        fact = " ".join(str(form.get("fact", "")).split())
+        if not person or not fact or len(fact) > 200:
+            return flash(request, "Feit is leeg of te lang (max. 200 tekens).", error=True, status=400)
+        db.add_memory(person["uid"], fact, "web")
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    @app.post("/people/memory/delete")
+    async def memory_delete(request: Request):
+        form = await request.form()
+        raw = str(form.get("id", ""))
+        if raw.isdigit():
+            db.delete_memory(int(raw), str(form.get("uid", "")))
+        return HTMLResponse("")
+
+    @app.post("/people/delete")
+    async def person_delete(request: Request):
+        form = await request.form()
+        person = get_person_or_none(str(form.get("uid", "")))
+        if person:
+            db.delete_person(person["uid"])
+            db.log("info", "web", f"persoon {person['nick']} en bijbehorende herinneringen verwijderd")
+        return Response(status_code=204, headers={"HX-Redirect": "/people"})
+
     # --- AI ---
 
     def ai_ctx() -> dict:
@@ -440,8 +515,10 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_max_sentences": number("ai_max_sentences", 1, 10),
             "ai_chat_reply": form.get("ai_chat_reply") == "on",
             "ai_user_cooldown": number("ai_user_cooldown", 0, 3600),
-            "ai_daily_limit": number("ai_daily_limit", 0, 100000),
+            "ai_daily_limit": number("ai_daily_limit", 0, 1000000),
             "ai_allowed_uids": lines("ai_allowed_uids", 200, 64),
+            "ai_share_names": form.get("ai_share_names") == "on",
+            "ai_memory": form.get("ai_memory") == "on",
         }
         if errors:
             ctx = ai_ctx()
@@ -461,7 +538,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             return flash(request, "Vraag is leeg of langer dan 500 tekens.", error=True, status=400)
         if not api_key():
             return flash(request, "GEMINI_API_KEY is niet ingesteld.", error=True, status=400)
-        result = await bot.assistant.answer("de beheerder", "__web__", text=text)
+        result = await bot.assistant.answer(Client(0, "__web__", "de beheerder", bot.state.channel), text=text)
         if result is None:
             return flash(request, "Mislukt, zie het logboek.", error=True, status=502)
         return flash(request, f"Johan: {result['answer'] or '(geen antwoord)'}")

@@ -59,7 +59,7 @@
 </form>
 {% if cls.fields|selectattr("type", "in", ["table", "lines"])|list and online %}
 <details class="card">
-  <summary>Online gebruikers en hun UID</summary>
+  <summary>Online gebruikers en hun UID <span class="hint">(klik om te tonen)</span></summary>
   <table class="list">
     <thead><tr><th scope="col">Naam</th><th scope="col">UID</th></tr></thead>
     <tbody>{% for c in online %}<tr><td>{{ c.nick }}</td><td><code>{{ c.uid }}</code></td></tr>{% endfor %}</tbody>

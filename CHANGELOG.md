@@ -7,6 +7,13 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- Pagina **Mensen**: iedereen die Johan op de server zag, met UID, een **uitspraaknaam** (gebruikt bij
+  Welkom, Doei en de AI), een **binnenkomgeluid** per persoon en wat Johan over die persoon onthoudt
+  (bekijken, toevoegen, wissen).
+- Script **Doei**: tekst bij vertrek van de server, per UID (meerdere regels = willekeurige keuze), standaard
+  alleen voor wie uit het kanaal van de bot vertrekt.
+- AI: Johan weet wie er in het kanaal zit (uitspraaknamen; UID's gaan niet naar Google) en onthoudt dingen
+  als iemand "onthoud dat …" zegt (maximaal 20 feiten per persoon). Beide zijn uit te zetten.
 - AI "Hé Johan": lokaal wake word (Vosk, Nederlands klein model, gedownload met checksum) per
   spreker. Daarna gaat het audiofragment naar Gemini (REST, JSON-schema: verstaan / echt aangesproken /
   antwoord), en het antwoord wordt uitgesproken. Verder: "Hé Johan" → "Ja?" → vervolgvraag,
@@ -42,6 +49,13 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 - `tools/bridge_probe.py` om de bridge te testen.
 
 ### Gewijzigd
+- Welkom: gebruikt de uitspraaknaam en speelt het binnenkomgeluid af. Een UID met een lege tekst zegt niets
+  (zoals bij SinusBot).
+- AI: na alleen "Hé Johan" negeert Johan geluid zonder verstaanbare vraag en blijft hij luisteren. Bij een
+  netwerkfout probeert hij eerst hetzelfde model nog een keer. Hij belooft geen muziek meer, en een daglimiet
+  van 0 betekent onbeperkt. Het standaard-reservemodel is `gemini-3.1-flash-lite`, met een eigen gratis quotum
+  (het vorige was via de alias hetzelfde model als het hoofdmodel).
+- Het uitklapblok "Online gebruikers en hun UID" toont weer een pijltje plus "klik om te tonen".
 - `connector-ts`: de client logt bij stoppen of herstarten netjes uit (SIGTERM-afhandeling in de plugin,
   en de client draait direct als hoofdproces). Daardoor is hij na een herstart binnen ~4 s terug in
   plaats van na ruim een minuut ("maximum number of connections with the same identity").

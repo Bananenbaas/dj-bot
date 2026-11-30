@@ -33,7 +33,9 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/listener.py    per spreker bufferen → uiting (talk-event / 0,8 s stilte) → 48→16 kHz →
                           transcriptie eerste 5 s → question / wake_only / stop / followup
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
-  djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt, uitspreken
+  djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt (personen als P1/P2 met uitspraak +
+                          herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
+  tabellen people/memories   uitspraaknaam + binnenkomgeluid per UID (Bot.spoken_name), max 20 feiten p.p.
 tools/          ontwikkeltools (bridge_probe.py)
 deploy/unraid/  templates/ (Unraid Add Container, netwerk `djbot`) en compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8087)
 .private/       huidige SinusBot-data van de eigenaar — NOOIT committen (in .gitignore)
@@ -103,9 +105,17 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   billing met prepaid tegoed aan; dan geldt de gratis tier niet. Dit geldt voor het hele project
   en alle modellen → een sleutel uit een project zonder billing, of tegoed bijkopen. De GUI toont
   dit als "Laatste fout".
+- **Uitklapblok (`<details>`) zonder pijltje** → `display:flex` op `summary` verbergt de marker →
+  summary niet als flex stylen.
+- **Na "Hé Johan" pikte de vervolgvraag gelach of ruis op** → Gemini gaf `heard` leeg terug maar
+  antwoordde toch → bij lege `heard` niet antwoorden en opnieuw luisteren (`Listener.arm`).
 - **Grote Flash-modellen (3.5/3.7/3.8, flash-latest) gaven op de gratis tier 503 "high demand" of
   time-outs (30-11-2026)** → standaard `gemini-flash-lite-latest` met een reservemodel
   (`gemini.retryable`: 429/5xx/time-out) en een time-out van 12 s.
+- **Reservemodel gelijk aan het hoofdmodel** → `gemini-flash-lite-latest` is een alias van
+  3.5 Flash Lite (dat bleek uit het verbruik in AI Studio), dus de reserve 3.5 Flash Lite gebruikte hetzelfde
+  quotum → standaardreserve `gemini-3.1-flash-lite`, met een eigen quotum. Gratis tier op 30-11-2026:
+  Lite-modellen 15 per minuut / 500 per dag, 3.8 Flash 5 per minuut / 20 per dag.
 - **`addressed` wordt door het Lite-model niet streng toegepast** (ook "ik ga koffie halen" kreeg
   true) → het lokale wake word is de echte poort; `addressed` is alleen een extra vangnet.
 - **Unraid zonder compose: core vindt de connector niet na een herstart van Docker** → het eigen netwerk

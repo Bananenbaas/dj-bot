@@ -182,6 +182,9 @@ class Bot:
                 int(c["clid"]): Client(int(c["clid"]), c.get("uid", ""), c.get("nick", ""), int(c.get("channel", 0)))
                 for c in ev.get("list", [])
             }
+            for c in self.state.clients.values():
+                if c.clid != self.state.me:
+                    self.db.seen_person(c.uid, c.nick)
         elif kind == "channels":
             self.state.channels = {int(c["id"]): c.get("name", "") for c in ev.get("list", [])}
         elif kind == "move":
@@ -207,6 +210,8 @@ class Bot:
             info.get("nick") or (cached.nick if cached else ""),
             to_ch,
         )
+        if clid != self.state.me and to_ch:
+            self.db.seen_person(client.uid, client.nick)
         if to_ch == 0:
             self.state.clients.pop(clid, None)
             self.assistant.listener.forget(clid)
@@ -247,6 +252,11 @@ class Bot:
             await self.go_home()
 
     # --- hulpfuncties voor scripts ---
+
+    def spoken_name(self, client: Client) -> str:
+        """Naam zoals Johan hem uitspreekt: ingestelde uitspraak, anders de TS-naam."""
+        person = self.db.get_person(client.uid) if client.uid else None
+        return (person["spoken"] if person and person["spoken"] else "") or client.nick
 
     def channel_client_count(self, channel: int) -> int:
         return sum(1 for c in self.state.clients.values() if c.channel == channel)

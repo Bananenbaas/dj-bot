@@ -24,7 +24,8 @@ class WelcomeTTS(Script):
     fields = [
         Field(
             "messages", "Begroetingen", "table",
-            help="UID 'default' geldt voor iedereen zonder eigen tekst. %n wordt de naam van de gebruiker.",
+            help="UID 'default' geldt voor iedereen zonder eigen tekst. %n wordt de naam van de gebruiker "
+                 "(of de uitspraak die je bij Mensen hebt ingesteld). Lege tekst bij een UID = niets zeggen.",
             columns=[
                 Field("uid", "UID", placeholder="default"),
                 Field("message", "Tekst", placeholder="Welkom %n"),
@@ -33,6 +34,7 @@ class WelcomeTTS(Script):
         Field("type", "Hoe begroeten", "select", default="tts",
               options=[("tts", "Uitspreken (TTS)"), ("chat", "Privébericht"), ("poke", "Poke")]),
         Field("trigger", "Ook begroeten als iemand naar het kanaal van de bot gaat", "bool", default=True),
+        Field("join_sound", "Binnenkomgeluid afspelen (per persoon in te stellen bij Mensen)", "bool", default=True),
     ]
 
     def message_for(self, uid: str) -> str:
@@ -41,7 +43,7 @@ class WelcomeTTS(Script):
             if row.get("uid") == "default":
                 message = row.get("message") or message
             elif row.get("uid") == uid:
-                message = row.get("message") or message
+                message = row.get("message") or ""
                 break
         return message
 
@@ -52,13 +54,53 @@ class WelcomeTTS(Script):
         into_bot_channel = self.s["trigger"] and to_channel == self.bot.state.channel
         if not (joined or into_bot_channel):
             return
-        text = self.message_for(client.uid).replace("%n", client.nick)
+        if self.s["join_sound"] and self.s["type"] == "tts":
+            person = self.bot.db.get_person(client.uid)
+            if person and person["sound"]:
+                await self.bot.play_sound(person["sound"], source=self.id)
+        template = self.message_for(client.uid)
+        if not template.strip():
+            return
         if self.s["type"] == "chat":
-            await self.bot.chat_client(client.clid, text)
+            await self.bot.chat_client(client.clid, template.replace("%n", client.nick))
         elif self.s["type"] == "poke":
-            await self.bot.poke(client.clid, text)
+            await self.bot.poke(client.clid, template.replace("%n", client.nick))
         else:
-            await self.bot.say(text, source=self.id)
+            await self.bot.say(template.replace("%n", self.bot.spoken_name(client)), source=self.id)
+
+
+class Goodbye(Script):
+    id = "goodbye"
+    name = "Doei"
+    description = "Zegt iets als iemand de server verlaat, met een eigen tekst per gebruiker (UID)."
+    fields = [
+        Field(
+            "messages", "Afscheidsteksten", "table",
+            help="UID 'default' geldt voor iedereen zonder eigen tekst. %n wordt de (uitspraak)naam. "
+                 "Lege tekst bij een UID = niets zeggen. Meerdere regels voor dezelfde UID = willekeurige keuze.",
+            columns=[
+                Field("uid", "UID", placeholder="default"),
+                Field("message", "Tekst", placeholder="Doei %n!"),
+            ],
+        ),
+        Field("only_bot_channel", "Alleen als iemand vanuit het kanaal van de bot vertrekt", "bool", default=True),
+    ]
+
+    def message_for(self, uid: str) -> str:
+        own = [r.get("message") or "" for r in self.s["messages"] if r.get("uid") == uid]
+        if own:
+            return random.choice(own)
+        default = [r.get("message") or "" for r in self.s["messages"] if r.get("uid") == "default"]
+        return random.choice(default) if default else "Doei %n!"
+
+    async def on_move(self, client, from_channel, to_channel):
+        if to_channel != 0 or client.clid == self.bot.state.me:
+            return
+        if self.s["only_bot_channel"] and from_channel != self.bot.state.channel:
+            return
+        template = self.message_for(client.uid)
+        if template.strip():
+            await self.bot.say(template.replace("%n", self.bot.spoken_name(client)), source=self.id)
 
 
 class RandomTTS(Script):
@@ -168,4 +210,4 @@ class FollowMe(Script):
             await self.bot.move(to_channel, "")
 
 
-BUILTIN = [WelcomeTTS, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe]
+BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe]

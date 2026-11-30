@@ -28,7 +28,7 @@ DEFAULT_PERSONA = (
 AI_DEFAULTS = {
     "ai_enabled": False,
     "ai_model": "gemini-flash-lite-latest",
-    "ai_fallback_model": "gemini-3.5-flash-lite",
+    "ai_fallback_model": "gemini-3.1-flash-lite",
     "ai_persona": DEFAULT_PERSONA,
     "ai_wake_words": ["johan"],
     "ai_ack": "Ja?",
@@ -37,6 +37,8 @@ AI_DEFAULTS = {
     "ai_user_cooldown": 5,
     "ai_daily_limit": 200,
     "ai_allowed_uids": [],
+    "ai_share_names": True,
+    "ai_memory": True,
 }
 
 HISTORY_TURNS = 6
@@ -99,7 +101,8 @@ class Assistant:
         allowed = self.setting("ai_allowed_uids")
         if allowed and uid not in allowed:
             return "niet op de lijst"
-        if self.usage_today() >= int(self.setting("ai_daily_limit") or 0):
+        limit = int(self.setting("ai_daily_limit") or 0)
+        if limit and self.usage_today() >= limit:
             return "daglimiet bereikt"
         if time.monotonic() - self.last_use.get(uid, 0) < int(self.setting("ai_user_cooldown") or 0):
             return "te snel na vorige vraag"
@@ -107,7 +110,26 @@ class Assistant:
 
     # --- prompt ---
 
-    def _system(self, nick: str) -> str:
+    def _people(self, speaker) -> tuple[str, dict[str, str]]:
+        """Personen-context met korte id's; UID's zelf gaan niet naar het taalmodel."""
+        people = [speaker]
+        if self.setting("ai_share_names"):
+            people += [c for c in self.bot.listeners() if c.clid != speaker.clid]
+        ids: dict[str, str] = {}
+        lines = []
+        for i, client in enumerate(people, 1):
+            pid = f"P{i}"
+            ids[pid] = client.uid
+            line = f"- {pid}: {self.bot.spoken_name(client)}"
+            if self.setting("ai_memory") and client.uid:
+                facts = [m["fact"] for m in self.bot.db.memories(client.uid)]
+                if facts:
+                    line += " — je weet: " + "; ".join(facts)
+            lines.append(line)
+        return "\n".join(lines), ids
+
+    def _system(self, speaker, people_text: str = "") -> str:
+        nick = self.bot.spoken_name(speaker)
         now = datetime.now(ZoneInfo(self.bot.cfg.timezone))
         stamp = f"{DAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}, {now:%H:%M}"
         n = int(self.setting("ai_max_sentences") or 3)
@@ -125,7 +147,14 @@ class Assistant:
             "en afkortingen zo dat ze goed uitgesproken worden, en noem tijden zoals in gewone spreektaal "
             "(bijvoorbeeld 'tien over acht').\n"
             "- Je hebt geen toegang tot internet of actuele gegevens; zeg dat eerlijk als het nodig is.\n"
-            f"- Het is nu {stamp} (Nederlandse tijd)."
+            "- Je kunt geen muziek of liedjes afspelen; beloof dat dus ook niet.\n"
+            "- Spreek mensen aan met de naam uit de lijst hieronder; die is zo geschreven dat hij goed "
+            "uitgesproken wordt.\n"
+            + ("- 'remember': vul dit alleen als iemand je expliciet vraagt iets te onthouden ('onthoud dat ...'), "
+               "met het id van de persoon over wie het gaat en een kort feit. Bevestig dan in 'answer'.\n"
+               if self.setting("ai_memory") else "- Je onthoudt niets over mensen; laat 'remember' leeg.\n")
+            + f"- Het is nu {stamp} (Nederlandse tijd).\n\n"
+            f"Mensen in het kanaal (P1 stelt de vraag):\n{people_text}"
         )
 
     def _history(self) -> list[dict]:
@@ -156,42 +185,51 @@ class Assistant:
             if ack:
                 await self.bot.say(ack, source="ai")
             return
-        await self.answer(client.nick, client.uid, wav=wav_bytes(det.pcm16k), followup=det.kind == "followup")
+        result = await self.answer(client, wav=wav_bytes(det.pcm16k), followup=det.kind == "followup")
+        if det.kind == "followup" and result is not None and not result["heard"]:
+            # Alleen geluid na "Hé Johan": blijf luisteren naar de echte vraag.
+            self.listener.arm(det.clid)
 
     async def _ask(self, key: str, system: str, prompt: str, wav: bytes | None) -> dict:
-        models = [self.setting("ai_model")]
+        main = self.setting("ai_model")
         fallback = self.setting("ai_fallback_model")
-        if fallback and fallback not in models:
-            models.append(fallback)
-        for i, model in enumerate(models):
+        model, attempt = main, 0
+        while True:
+            attempt += 1
             try:
                 return await asyncio.to_thread(gemini.ask, key, model, system, self._history(), prompt, wav)
             except gemini.LLMError as exc:
-                if i + 1 < len(models) and gemini.retryable(exc):
-                    log.info("model %s failed (%s), trying %s", model, exc, models[i + 1])
-                    self.bot.db.log("warning", "ai", f"{model} faalde ({exc}), probeer {models[i + 1]}")
-                    continue
-                raise
-        raise gemini.LLMError("geen model geconfigureerd")
+                if model == main and attempt == 1 and exc.status is None:
+                    nxt = main  # netwerkhapering (geen HTTP-status): hetzelfde model nog één keer
+                elif model == main and fallback and fallback != main and gemini.retryable(exc):
+                    nxt = fallback
+                else:
+                    raise
+                log.info("model %s failed (%s), trying %s", model, exc, nxt)
+                self.bot.db.log("warning", "ai", f"{model} faalde ({exc}), probeer {nxt}")
+                model = nxt
 
-    async def answer(self, nick: str, uid: str, wav: bytes | None = None, text: str | None = None,
+    async def answer(self, client, wav: bytes | None = None, text: str | None = None,
                      followup: bool = False) -> dict | None:
+        """client: runtime.Client (ook een nep-client voor de testvraag in de GUI)."""
         key = api_key()
         if not key:
             self.bot.db.log("error", "ai", "GEMINI_API_KEY ontbreekt")
             return None
+        name = self.bot.spoken_name(client)
         async with self._busy:
-            self.last_use[uid] = time.monotonic()
+            self.last_use[client.uid] = time.monotonic()
             self._count()
             if wav is None:
-                prompt = f"{nick} typt (geldt als aangesproken): {text}"
+                prompt = f"P1 ({name}) typt (geldt als aangesproken): {text}"
             elif followup:
-                prompt = f"Vervolgvraag van {nick} (zonder wekwoord; geldt als aangesproken)."
+                prompt = f"Vervolgvraag van P1 ({name}), zonder wekwoord; geldt als aangesproken."
             else:
-                prompt = f"Vraag van {nick}."
+                prompt = f"Vraag van P1 ({name})."
+            people_text, ids = self._people(client)
             started = time.monotonic()
             try:
-                result = await self._ask(key, self._system(nick), prompt, wav)
+                result = await self._ask(key, self._system(client, people_text), prompt, wav)
             except gemini.LLMError as exc:
                 log.warning("llm failed: %s", exc)
                 self.bot.db.log("error", "ai", str(exc))
@@ -201,14 +239,24 @@ class Assistant:
                 return None
             took = time.monotonic() - started
             self.last_error = None
-            if not result["addressed"] or not result["answer"]:
-                self.bot.db.log("info", "ai", f"niet voor Johan ({nick}: {result['heard'][:120]})")
+            if not result["heard"] and wav is not None:
+                self.bot.db.log("info", "ai", f"niets verstaan van {client.nick}")
                 return result
-            self.bot.db.log("info", "ai", f"{nick}: {result['heard'][:200]} → {result['answer'][:300]} ({took:.1f} s)")
+            if not result["addressed"] or not result["answer"]:
+                self.bot.db.log("info", "ai", f"niet voor Johan ({client.nick}: {result['heard'][:120]})")
+                return result
+            self.bot.db.log("info", "ai", f"{client.nick}: {result['heard'][:200]} → {result['answer'][:300]} ({took:.1f} s)")
+            if self.setting("ai_memory"):
+                for item in result["remember"]:
+                    uid = ids.get(item["who"])
+                    if uid and not uid.startswith("__"):
+                        self.bot.db.add_memory(uid, item["fact"], "ai")
+                        self.bot.db.log("info", "ai", f"onthouden over {item['who']}: {item['fact'][:150]}")
             self.history.append((
                 time.monotonic(),
-                {"role": "user", "parts": [{"text": f"{nick}: {result['heard']}"}]},
-                {"role": "model", "parts": [{"text": json.dumps(result, ensure_ascii=False)}]},
+                {"role": "user", "parts": [{"text": f"{name}: {result['heard']}"}]},
+                {"role": "model", "parts": [{"text": json.dumps(
+                    {k: result[k] for k in ("heard", "addressed", "answer")}, ensure_ascii=False)}]},
             ))
         await self.bot.say(result["answer"], source="ai")
         if self.setting("ai_chat_reply"):

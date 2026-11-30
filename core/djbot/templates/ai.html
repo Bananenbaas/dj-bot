@@ -10,10 +10,11 @@
     <dt>Gemini-sleutel</dt><dd>{% if key_set %}<span class="pill ok">ingesteld</span>{% else %}<span class="pill bad">ontbreekt</span> — zet <code>GEMINI_API_KEY</code> in <code>.env</code> (gratis via Google AI Studio) en herstart{% endif %}</dd>
     <dt>Wake word</dt><dd>{% if stt_ready %}<span class="pill ok">luistert lokaal</span>{% elif stt_error %}<span class="pill bad">fout</span> {{ stt_error }}{% elif values.ai_enabled and key_set %}<span class="pill warn">spraakmodel laden…</span>{% else %}<span class="pill warn">uit</span>{% endif %}</dd>
     {% if last_error %}<dt>Laatste fout</dt><dd class="error">{{ (last_error[0] * 1000)|int|time }} — {{ last_error[1] }}</dd>{% endif %}
-    <dt>Vragen vandaag</dt><dd>{{ usage }} van {{ values.ai_daily_limit }}</dd>
+    <dt>Vragen vandaag</dt><dd>{{ usage }}{% if values.ai_daily_limit %} van {{ values.ai_daily_limit }}{% else %} (onbeperkt){% endif %}</dd>
   </dl>
-  <p class="help">Johan luistert alleen lokaal naar het wake word. Pas daarna gaat dat ene audiofragment naar Google
-    (bij de gratis versie mag Google dat gebruiken om hun modellen te verbeteren). Audio wordt nergens opgeslagen.</p>
+  <p class="help">Johan luistert alleen lokaal naar het wake word. Pas daarna gaat dat ene audiofragment naar Google, samen
+    met de namen in het kanaal en wat Johan over hen onthoudt, als die opties hieronder aan staan. Bij de gratis versie mag
+    Google dat gebruiken om hun modellen te verbeteren. Audio wordt nergens opgeslagen.</p>
 </section>
 <form method="post" action="/ai" class="card stack">
   <h2>Instellingen</h2>
@@ -27,7 +28,7 @@
   <div class="field {% if errors.ai_fallback_model %}has-error{% endif %}">
     <label for="ai_fallback_model">Reservemodel</label>
     <input id="ai_fallback_model" name="ai_fallback_model" value="{{ values.ai_fallback_model }}" maxlength="80">
-    <p class="help">Wordt gebruikt als het model overbelast is, het quotum op is of niet op tijd antwoordt. Leeg = geen.</p>
+    <p class="help">Wordt gebruikt als het model overbelast is, het quotum op is of niet op tijd antwoordt. Kies een <em>ander</em> model dan het hoofdmodel: elk model heeft een eigen gratis quotum (zie AI Studio → Rate limits). <code>gemini-flash-lite-latest</code> is op dit moment 3.5 Flash Lite, dus <code>gemini-3.1-flash-lite</code> is een goede reserve. Leeg = geen.</p>
   </div>
   <div class="field {% if errors.ai_persona %}has-error{% endif %}">
     <label for="ai_persona">Persoonlijkheid</label>
@@ -49,6 +50,8 @@
     <input id="ai_max_sentences" name="ai_max_sentences" type="number" min="1" max="10" value="{{ values.ai_max_sentences }}">
   </div>
   <label class="check"><input type="checkbox" name="ai_chat_reply" {% if values.ai_chat_reply %}checked{% endif %}> Antwoord ook in de kanaalchat zetten</label>
+  <label class="check"><input type="checkbox" name="ai_share_names" {% if values.ai_share_names %}checked{% endif %}> Johan weet wie er in het kanaal zit (de namen gaan mee naar Google)</label>
+  <label class="check"><input type="checkbox" name="ai_memory" {% if values.ai_memory %}checked{% endif %}> Johan mag dingen onthouden als iemand zegt "onthoud dat …" (beheren bij Mensen)</label>
   <h2>Limieten</h2>
   <div class="field {% if errors.ai_user_cooldown %}has-error{% endif %}">
     <label for="ai_user_cooldown">Wachttijd per persoon (seconden)</label>
@@ -56,8 +59,8 @@
   </div>
   <div class="field {% if errors.ai_daily_limit %}has-error{% endif %}">
     <label for="ai_daily_limit">Maximaal aantal vragen per dag (alle gebruikers samen)</label>
-    <input id="ai_daily_limit" name="ai_daily_limit" type="number" min="0" max="100000" value="{{ values.ai_daily_limit }}">
-    <p class="help">Houdt je binnen de gratis limiet van Gemini; die zie je in Google AI Studio.</p>
+    <input id="ai_daily_limit" name="ai_daily_limit" type="number" min="0" max="1000000" value="{{ values.ai_daily_limit }}">
+    <p class="help">0 = onbeperkt. Bij een sleutel zonder billing kost het nooit geld; is het gratis quotum op, dan zegt Johan dat even.</p>
   </div>
   <div class="field {% if errors.ai_allowed_uids %}has-error{% endif %}">
     <label for="ai_allowed_uids">Alleen deze UID's (één per regel, leeg = iedereen)</label>

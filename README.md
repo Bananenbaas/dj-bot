@@ -110,10 +110,18 @@ Verschillen met SinusBot:
 2. Zet in de GUI onder **AI** het vinkje "Johan luistert" aan. Kies daar ook het model, de
    persoonlijkheid, de wake words en de limieten.
    Standaard wordt `gemini-flash-lite-latest` gebruikt (snel, ruim gratis), met
-   `gemini-3.5-flash-lite` als reserve bij overbelasting of time-outs.
+   `gemini-3.1-flash-lite` als reserve bij overbelasting, quotum of time-outs. Elk model heeft een eigen
+   gratis quotum (AI Studio → Rate limits; op 30-11-2026 voor beide Lite-modellen 15 per minuut en 500 per dag).
 3. Zeg in het kanaal van de bot: "Hé Johan, hoe laat is het?" Johan antwoordt met de ingestelde
    stem. Zeg je alleen "Hé Johan", dan zegt hij "Ja?" en wacht hij 8 seconden op je vraag.
    "Johan, stop" onderbreekt hem.
+
+Extra:
+
+- **Mensen** (menu): geef iemand met een lastige naam een uitspraak, bijv. `Sn1p3r_0wn3d` → "Sniper".
+  Kies daar ook een binnenkomgeluid en bekijk wat Johan over die persoon onthoudt.
+- "Hé Johan, onthoud dat Sanne altijd thee drinkt": Johan onthoudt dat en gebruikt het later.
+- Johan weet wie er in het kanaal zit ("Hé Johan, wie zijn er allemaal?").
 
 Privacy:
 
@@ -122,6 +130,8 @@ Privacy:
 - Alleen een zin met het wake word gaat als audiofragment naar Google. Bij de gratis versie mag
   Google die gebruiken om hun modellen te verbeteren.
 - Audio wordt nergens opgeslagen. Het logboek bevat wel de vraag en het antwoord in tekst.
+- Met een vraag gaan ook de uitspraaknamen van de mensen in het kanaal mee, plus wat Johan over hen onthoudt.
+  UID's gaan niet mee. Beide zijn uit te zetten op de AI-pagina.
 - Met een UID-lijst onder **AI** worden alleen die mensen verwerkt; anderen worden ook lokaal
   overgeslagen.
 - Vertel de mensen op je server dat de bot meeluistert.
