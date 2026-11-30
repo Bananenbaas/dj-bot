@@ -1,0 +1,377 @@
+"""Web-GUI (FastAPI + Jinja2 + HTMX)."""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+import time
+from collections import defaultdict, deque
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from . import sounds as sound_store
+from .runtime import HOME_MODES, Bot
+from .scripts import REGISTRY, ValidationError, parse_form
+from .scripts.base import Field
+
+HERE = Path(__file__).parent
+SESSION_COOKIE = "djbot_session"
+SESSION_TTL = 7 * 24 * 3600
+LOGIN_WINDOW = 15 * 60
+LOGIN_MAX_ATTEMPTS = 10
+PUBLIC_PATHS = ("/login", "/healthz", "/static/")
+
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+)
+
+
+def _secret(data_dir: Path) -> bytes:
+    path = data_dir / "session.key"
+    if not path.exists():
+        tmp = path.with_suffix(".tmp")
+        tmp.write_bytes(secrets.token_bytes(32))
+        tmp.chmod(0o600)
+        tmp.replace(path)
+    return path.read_bytes()
+
+
+def _sign(secret: bytes, exp: int) -> str:
+    return hmac.new(secret, f"admin.{exp}".encode(), hashlib.sha256).hexdigest()
+
+
+def _same_password(given: str, expected: str) -> bool:
+    if not expected:
+        return False
+    a = hashlib.sha256(given.encode()).digest()
+    b = hashlib.sha256(expected.encode()).digest()
+    return hmac.compare_digest(a, b)
+
+
+def create_app(bot: Bot, lifespan) -> FastAPI:
+    cfg, db = bot.cfg, bot.db
+    secret = _secret(cfg.data_dir)
+    tz = ZoneInfo(cfg.timezone)
+    attempts: dict[str, deque] = defaultdict(deque)
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+
+    def fmt_time(ms: int) -> str:
+        return datetime.fromtimestamp(ms / 1000, tz).strftime("%d-%m %H:%M:%S")
+
+    def fmt_duration(ms: int) -> str:
+        s = round(ms / 1000)
+        return f"{s // 60}:{s % 60:02d}"
+
+    templates.env.filters["time"] = fmt_time
+    templates.env.filters["duration"] = fmt_duration
+
+    def authed(request: Request) -> bool:
+        raw = request.cookies.get(SESSION_COOKIE, "")
+        exp_s, _, sig = raw.partition(".")
+        if not exp_s.isdigit() or int(exp_s) < time.time():
+            return False
+        return hmac.compare_digest(sig, _sign(secret, int(exp_s)))
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        path = request.url.path
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            # CSRF: schrijfacties alleen vanaf dezelfde origin (naast SameSite=Strict).
+            origin = request.headers.get("origin") or request.headers.get("referer") or ""
+            host = request.headers.get("host", "")
+            if not origin or urlsplit(origin).netloc != host:
+                return Response("Forbidden", status_code=403)
+        if not path.startswith(PUBLIC_PATHS) and not authed(request):
+            if request.headers.get("hx-request"):
+                return Response(status_code=401, headers={"HX-Redirect": "/login"})
+            return RedirectResponse("/login", status_code=303)
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = CSP
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if cfg.secure_cookie:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    def render(request: Request, name: str, status: int = 200, **ctx) -> HTMLResponse:
+        ctx.setdefault("state", bot.state)
+        ctx.setdefault("nav", name.split(".")[0])
+        return templates.TemplateResponse(request, name, ctx, status_code=status)
+
+    def flash(request: Request, message: str, error: bool = False, status: int = 200) -> HTMLResponse:
+        return render(request, "partials/flash.html", status=status, message=message, error=error)
+
+    # --- login ---
+
+    @app.get("/login")
+    async def login_page(request: Request):
+        return render(request, "login.html", disabled=not cfg.admin_password)
+
+    @app.post("/login")
+    async def login(request: Request):
+        ip = request.client.host if request.client else "?"
+        now = time.time()
+        q = attempts[ip]
+        while q and q[0] < now - LOGIN_WINDOW:
+            q.popleft()
+        if len(q) >= LOGIN_MAX_ATTEMPTS:
+            return render(request, "login.html", status=429, error="Te veel pogingen, probeer het later opnieuw.",
+                          disabled=not cfg.admin_password)
+        form = await request.form()
+        if not _same_password(str(form.get("password", "")), cfg.admin_password):
+            q.append(now)
+            db.log("warning", "web", "mislukte login")
+            return render(request, "login.html", status=401, error="Onjuist wachtwoord.", disabled=not cfg.admin_password)
+        q.clear()
+        exp = int(now) + SESSION_TTL
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie(SESSION_COOKIE, f"{exp}.{_sign(secret, exp)}", max_age=SESSION_TTL, httponly=True,
+                        samesite="strict", secure=cfg.secure_cookie)
+        return resp
+
+    @app.post("/logout")
+    async def logout():
+        resp = RedirectResponse("/login", status_code=303)
+        resp.delete_cookie(SESSION_COOKIE)
+        return resp
+
+    @app.get("/healthz")
+    async def healthz():
+        return JSONResponse({"ok": True, "bridge": bot.state.bridge_up, "teamspeak": bot.state.connected})
+
+    # --- dashboard ---
+
+    @app.get("/")
+    async def dashboard(request: Request):
+        return render(request, "dashboard.html", log=db.recent_log(40))
+
+    @app.get("/partials/status")
+    async def status_partial(request: Request):
+        return render(request, "partials/status.html", player=bot.player)
+
+    @app.get("/partials/log")
+    async def log_partial(request: Request):
+        return render(request, "partials/log.html", log=db.recent_log(40))
+
+    @app.post("/say")
+    async def say(request: Request):
+        form = await request.form()
+        text = " ".join(str(form.get("text", "")).split())
+        if not text or len(text) > 500:
+            return flash(request, "Tekst is leeg of langer dan 500 tekens.", error=True, status=400)
+        item = await bot.say(text, source="web")
+        if item is None:
+            return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
+        return flash(request, "Wordt uitgesproken.")
+
+    @app.post("/stop")
+    async def stop(request: Request):
+        await bot.player.stop()
+        return flash(request, "Afspelen gestopt.")
+
+    # --- scripts ---
+
+    @app.get("/scripts")
+    async def scripts_page(request: Request):
+        items = [(cls, db.get_script(cls.id)[0]) for cls in REGISTRY.values()]
+        return render(request, "scripts.html", items=items)
+
+    @app.post("/scripts/{script_id}/toggle")
+    async def toggle_script(request: Request, script_id: str):
+        if script_id not in REGISTRY:
+            return Response(status_code=404)
+        enabled = not db.get_script(script_id)[0]
+        db.save_script(script_id, enabled=enabled)
+        await bot.reload_script(script_id)
+        db.log("info", "web", f"script {script_id} {'aangezet' if enabled else 'uitgezet'}")
+        return render(request, "partials/toggle.html", cls=REGISTRY[script_id], enabled=enabled)
+
+    def script_ctx(cls, settings: dict) -> dict:
+        from .scripts.base import defaults
+
+        return {
+            "cls": cls,
+            "values": {**defaults(cls.fields), **settings},
+            "sounds": db.list_sounds(),
+            "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
+            "online": sorted(bot.state.clients.values(), key=lambda c: c.nick.lower()),
+        }
+
+    @app.get("/scripts/{script_id}")
+    async def script_page(request: Request, script_id: str):
+        cls = REGISTRY.get(script_id)
+        if not cls:
+            return Response(status_code=404)
+        enabled, settings = db.get_script(script_id)
+        return render(request, "script.html", nav="scripts", enabled=enabled, errors={}, **script_ctx(cls, settings))
+
+    @app.post("/scripts/{script_id}")
+    async def save_script(request: Request, script_id: str):
+        cls = REGISTRY.get(script_id)
+        if not cls:
+            return Response(status_code=404)
+        form = await request.form()
+        valid_sounds = {row["id"] for row in db.list_sounds()}
+        try:
+            settings = parse_form(cls.fields, form, valid_sounds)
+        except ValidationError as exc:
+            enabled, _ = db.get_script(script_id)
+            return render(request, "script.html", status=400, nav="scripts", enabled=enabled, errors=exc.errors,
+                          **script_ctx(cls, {}))
+        db.save_script(script_id, settings=settings)
+        await bot.reload_script(script_id)
+        db.log("info", "web", f"instellingen van {script_id} opgeslagen")
+        return RedirectResponse(f"/scripts/{script_id}?saved=1", status_code=303)
+
+    @app.get("/scripts/{script_id}/row/{field_key}")
+    async def table_row(request: Request, script_id: str, field_key: str):
+        cls = REGISTRY.get(script_id)
+        fld: Field | None = next((f for f in cls.fields if f.key == field_key and f.type == "table"), None) if cls else None
+        if not fld:
+            return Response(status_code=404)
+        index = int(time.time() * 1000) % 10**9
+        return render(request, "partials/table_row.html", f=fld, row={}, index=index)
+
+    @app.get("/empty")
+    async def empty():
+        return HTMLResponse("")
+
+    # --- geluiden ---
+
+    @app.get("/sounds")
+    async def sounds_page(request: Request):
+        return render(request, "sounds.html", sounds=db.list_sounds(), max_mb=sound_store.MAX_UPLOAD_BYTES // 2**20)
+
+    @app.post("/sounds")
+    async def upload_sound(request: Request):
+        form = await request.form(max_files=1, max_part_size=sound_store.MAX_UPLOAD_BYTES + 1024)
+        upload = form.get("file")
+        if upload is None or isinstance(upload, str):
+            return flash(request, "Geen bestand gekozen.", error=True, status=400)
+        data = await upload.read(sound_store.MAX_UPLOAD_BYTES + 1)
+        title = str(form.get("title") or Path(upload.filename or "").stem)
+        try:
+            await sound_store.add_sound(db, bot.sounds_dir, data, title)
+        except sound_store.SoundError as exc:
+            return flash(request, f"Upload mislukt: {exc}", error=True, status=400)
+        db.log("info", "web", f"geluid toegevoegd: {title}")
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    @app.post("/sounds/{sound_id}/play")
+    async def play_sound(request: Request, sound_id: str):
+        if not await bot.play_sound(sound_id, source="web"):
+            return flash(request, "Geluid niet gevonden.", error=True, status=404)
+        return flash(request, "Wordt afgespeeld.")
+
+    @app.post("/sounds/{sound_id}/delete")
+    async def delete_sound(request: Request, sound_id: str):
+        sound_store.delete_sound(db, bot.sounds_dir, sound_id)
+        return HTMLResponse("")
+
+    @app.post("/sounds/{sound_id}/rename")
+    async def rename_sound(request: Request, sound_id: str):
+        form = await request.form()
+        title = " ".join(str(form.get("title", "")).split())[:120]
+        if not title or not db.get_sound(sound_id):
+            return flash(request, "Ongeldige naam.", error=True, status=400)
+        db.rename_sound(sound_id, title)
+        return flash(request, "Naam opgeslagen.")
+
+    # --- instellingen ---
+
+    def settings_ctx() -> dict:
+        return {
+            "values": {k: bot.setting(k) for k in ("tts_provider", "tts_voice", "tts_lang", "tts_volume",
+                                                   "sound_volume", "nickname", "home_channel", "home_password",
+                                                   "home_mode")},
+            "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
+            "home_modes": HOME_MODES,
+            "providers": bot.tts.providers,
+            "default_nick": cfg.bot_nickname,
+        }
+
+    @app.get("/settings")
+    async def settings_page(request: Request):
+        return render(request, "settings.html", errors={}, **settings_ctx())
+
+    @app.post("/settings")
+    async def save_settings(request: Request):
+        form = await request.form()
+        errors: dict[str, str] = {}
+        provider = str(form.get("tts_provider", ""))
+        if provider not in bot.tts.providers:
+            errors["tts_provider"] = "onbekende provider"
+        voice = str(form.get("tts_voice", ""))
+        if voice not in {v for v, _ in bot.tts.providers["piper"].voices()}:
+            errors["tts_voice"] = "onbekende stem"
+        lang = str(form.get("tts_lang", "nl"))
+        if lang not in {v for v, _ in bot.tts.providers["google"].voices()}:
+            errors["tts_lang"] = "onbekende taal"
+        vols = {}
+        for key in ("tts_volume", "sound_volume"):
+            raw = str(form.get(key, ""))
+            if not raw.isdigit() or not 0 <= int(raw) <= 100:
+                errors[key] = "moet tussen 0 en 100 liggen"
+            else:
+                vols[key] = int(raw)
+        nick = " ".join(str(form.get("nickname", "")).split())
+        if len(nick) > 30 or (nick and len(nick) < 3):
+            errors["nickname"] = "3 tot 30 tekens"
+        raw_home = str(form.get("home_channel", "")).strip()
+        home = int(raw_home) if raw_home.isdigit() else None
+        if raw_home and home is None:
+            errors["home_channel"] = "ongeldig kanaal"
+        home_mode = str(form.get("home_mode", "when_alone"))
+        if home_mode not in {m for m, _ in HOME_MODES}:
+            errors["home_mode"] = "ongeldige keuze"
+        home_password = str(form.get("home_password", ""))
+        if len(home_password) > 100:
+            errors["home_password"] = "te lang"
+        if errors:
+            return render(request, "settings.html", status=400, errors=errors, **settings_ctx())
+        home_changed = home != bot.setting("home_channel")
+        db.set_setting("home_channel", home)
+        db.set_setting("home_password", home_password)
+        db.set_setting("home_mode", home_mode)
+        if home_changed:
+            await bot.go_home()
+        db.set_setting("tts_provider", provider)
+        db.set_setting("tts_voice", voice)
+        db.set_setting("tts_lang", lang)
+        for key, val in vols.items():
+            db.set_setting(key, val)
+        if nick != (bot.setting("nickname") or ""):
+            await bot.set_nickname(nick)
+        db.log("info", "web", "instellingen opgeslagen")
+        return RedirectResponse("/settings?saved=1", status_code=303)
+
+    @app.post("/settings/go-home")
+    async def go_home(request: Request):
+        if not bot.setting("home_channel"):
+            return flash(request, "Stel eerst een standaardkanaal in en sla op.", error=True, status=400)
+        if not bot.state.connected:
+            return flash(request, "De bot is niet verbonden met TeamSpeak.", error=True, status=503)
+        moved = await bot.go_home()
+        return flash(request, "Bot wordt verplaatst." if moved else "De bot zit al in het standaardkanaal.")
+
+    @app.post("/settings/test-voice")
+    async def test_voice(request: Request):
+        form = await request.form()
+        text = " ".join(str(form.get("text", "")).split())[:300] or "Hallo, ik ben Johan, de huis-DJ."
+        if not await bot.say(text, source="web"):
+            return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
+        return flash(request, "Testzin wordt uitgesproken.")
+
+    return app

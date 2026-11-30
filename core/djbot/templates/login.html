@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Inloggen{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Inloggen</h1>
+  {% if disabled %}
+  <p class="notice error">De web-GUI staat uit: stel <code>ADMIN_PASSWORD</code> in en herstart de container.</p>
+  {% else %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login">
+    <label for="password">Wachtwoord</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button class="primary">Inloggen</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

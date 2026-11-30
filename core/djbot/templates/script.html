@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ cls.name }}{% endblock %}
+{% block content %}
+<p><a href="/scripts">← Scripts</a></p>
+<h1>{{ cls.name }}</h1>
+<p class="muted">{{ cls.description }} — staat nu <strong>{{ "aan" if enabled else "uit" }}</strong>.</p>
+{% if request.query_params.get("saved") %}<p class="notice ok" role="status">Opgeslagen.</p>{% endif %}
+{% if errors %}<p class="notice error" role="alert">Niet opgeslagen: controleer de gemarkeerde velden.</p>{% endif %}
+<form method="post" action="/scripts/{{ cls.id }}" class="card stack">
+  {% for f in cls.fields %}
+  {% set v = values.get(f.key) %}
+  {% set err = errors.get(f.key) %}
+  <div class="field {% if err %}has-error{% endif %}">
+    {% if f.type == "bool" %}
+      <label class="check"><input type="checkbox" name="{{ f.key }}" {% if v %}checked{% endif %}> {{ f.label }}</label>
+    {% else %}
+      <label for="f-{{ f.key }}">{{ f.label }}</label>
+      {% if f.type == "lines" %}
+        <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="{{ [4, (v|length) + 1]|max if v else 4 }}">{{ v|join("\n") if v else "" }}</textarea>
+      {% elif f.type == "textarea" %}
+        <textarea id="f-{{ f.key }}" name="{{ f.key }}" rows="4">{{ v or "" }}</textarea>
+      {% elif f.type == "select" %}
+        <select id="f-{{ f.key }}" name="{{ f.key }}">
+          {% for val, label in f.options %}<option value="{{ val }}" {% if v == val %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      {% elif f.type == "channel" %}
+        <select id="f-{{ f.key }}" name="{{ f.key }}">
+          <option value="">— geen —</option>
+          {% for cid, cname in channels %}<option value="{{ cid }}" {% if v == cid %}selected{% endif %}>{{ cname }}</option>{% endfor %}
+          {% if v and v not in (channels|map(attribute=0)|list) %}<option value="{{ v }}" selected>Kanaal {{ v }} (niet zichtbaar)</option>{% endif %}
+        </select>
+      {% elif f.type == "number" %}
+        <input id="f-{{ f.key }}" name="{{ f.key }}" type="number" value="{{ v if v is not none else '' }}" {% if f.min is not none %}min="{{ f.min }}"{% endif %} {% if f.max is not none %}max="{{ f.max }}"{% endif %}>
+      {% elif f.type == "time" %}
+        <input id="f-{{ f.key }}" name="{{ f.key }}" type="text" inputmode="numeric" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" placeholder="21:59" value="{{ v or '' }}">
+      {% elif f.type == "password" %}
+        <input id="f-{{ f.key }}" name="{{ f.key }}" type="password" value="{{ v or '' }}" autocomplete="off">
+      {% elif f.type == "sounds" %}
+        <fieldset id="f-{{ f.key }}" class="checklist">
+          {% for s in sounds %}<label class="check"><input type="checkbox" name="{{ f.key }}" value="{{ s.id }}" {% if s.id in (v or []) %}checked{% endif %}> {{ s.title }}</label>{% else %}<p class="muted">Nog geen geluiden. <a href="/sounds">Geluiden toevoegen</a>.</p>{% endfor %}
+        </fieldset>
+      {% elif f.type == "table" %}
+        <table class="edit">
+          <thead><tr>{% for col in f.columns %}<th scope="col">{{ col.label }}</th>{% endfor %}<th scope="col"><span class="sr-only">Verwijderen</span></th></tr></thead>
+          <tbody id="rows-{{ f.key }}">
+            {% for row in (v or []) %}{% set index = loop.index0 %}{% include "partials/table_row.html" %}{% endfor %}
+          </tbody>
+        </table>
+        <button type="button" hx-get="/scripts/{{ cls.id }}/row/{{ f.key }}" hx-target="#rows-{{ f.key }}" hx-swap="beforeend"><svg class="icon"><use href="#i-plus"/></svg> Rij toevoegen</button>
+      {% else %}
+        <input id="f-{{ f.key }}" name="{{ f.key }}" type="text" value="{{ v or '' }}" placeholder="{{ f.placeholder }}" maxlength="500">
+      {% endif %}
+    {% endif %}
+    {% if f.help %}<p class="help">{{ f.help }}</p>{% endif %}
+    {% if err %}<p class="help error">{{ err }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  <div><button class="primary">Opslaan</button></div>
+</form>
+{% if cls.fields|selectattr("type", "in", ["table", "lines"])|list and online %}
+<details class="card">
+  <summary>Online gebruikers en hun UID</summary>
+  <table class="list">
+    <thead><tr><th scope="col">Naam</th><th scope="col">UID</th></tr></thead>
+    <tbody>{% for c in online %}<tr><td>{{ c.nick }}</td><td><code>{{ c.uid }}</code></td></tr>{% endfor %}</tbody>
+  </table>
+</details>
+{% endif %}
+{% endblock %}

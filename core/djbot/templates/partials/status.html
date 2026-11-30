@@ -1,0 +1,13 @@
+<h2>Status</h2>
+<dl class="kv">
+  <dt>Connector</dt><dd>{% if state.bridge_up %}<span class="pill ok">verbonden</span>{% else %}<span class="pill bad">niet bereikbaar</span>{% endif %}</dd>
+  <dt>TeamSpeak</dt><dd>{% if state.connected %}<span class="pill ok">online</span>{% else %}<span class="pill warn">offline</span>{% endif %}</dd>
+  <dt>Kanaal</dt><dd>{{ state.channels.get(state.channel, "—") if state.channel else "—" }}</dd>
+  <dt>Online</dt><dd>{{ state.clients|length }}</dd>
+  {% if player is defined %}<dt>Speelt</dt><dd>{{ player.current.label if player.current else "niets" }}</dd>{% endif %}
+</dl>
+{% set listeners = state.clients.values()|selectattr("channel", "equalto", state.channel)|rejectattr("clid", "equalto", state.me)|list %}
+{% if listeners %}
+<h3>In het kanaal</h3>
+<ul class="plain">{% for c in listeners %}<li>{{ c.nick }}</li>{% endfor %}</ul>
+{% endif %}

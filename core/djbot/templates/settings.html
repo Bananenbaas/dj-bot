@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Instellingen{% endblock %}
+{% block content %}
+<h1>Instellingen</h1>
+{% if request.query_params.get("saved") %}<p class="notice ok" role="status">Opgeslagen.</p>{% endif %}
+{% if errors %}<p class="notice error" role="alert">Niet opgeslagen: controleer de gemarkeerde velden.</p>{% endif %}
+<form method="post" action="/settings" class="card stack">
+  <h2>Bot</h2>
+  <div class="field {% if errors.nickname %}has-error{% endif %}">
+    <label for="nickname">Naam op TeamSpeak</label>
+    <input id="nickname" name="nickname" value="{{ values.nickname or '' }}" placeholder="{{ default_nick }}" maxlength="30">
+    <p class="help">Leeg = {{ default_nick }} (uit <code>BOT_NICKNAME</code>).{% if errors.nickname %} <span class="error">{{ errors.nickname }}</span>{% endif %}</p>
+  </div>
+  <h2>Kanaal</h2>
+  <div class="field {% if errors.home_channel %}has-error{% endif %}">
+    <label for="home_channel">Standaardkanaal</label>
+    <select id="home_channel" name="home_channel">
+      <option value="">— geen (blijft waar hij binnenkomt) —</option>
+      {% for cid, cname in channels %}<option value="{{ cid }}" {% if values.home_channel == cid %}selected{% endif %}>{{ cname }}</option>{% endfor %}
+      {% if values.home_channel and values.home_channel not in (channels|map(attribute=0)|list) %}<option value="{{ values.home_channel }}" selected>Kanaal {{ values.home_channel }} (nu niet zichtbaar)</option>{% endif %}
+    </select>
+    <p class="help">Hier gaat de bot na het verbinden naartoe.{% if not channels %} De kanalenlijst verschijnt zodra de bot verbonden is.{% endif %}</p>
+  </div>
+  <div class="field {% if errors.home_password %}has-error{% endif %}">
+    <label for="home_password">Kanaalwachtwoord (optioneel)</label>
+    <input id="home_password" name="home_password" type="password" value="{{ values.home_password or '' }}" autocomplete="off" maxlength="100">
+  </div>
+  <div class="field">
+    <label for="home_mode">Teruggaan</label>
+    <select id="home_mode" name="home_mode">
+      {% for mid, label in home_modes %}<option value="{{ mid }}" {% if values.home_mode == mid %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <p class="help">"Volg mij" kan de bot tijdelijk meenemen; daarna geldt dit gedrag.</p>
+  </div>
+  <h2>Stem</h2>
+  <div class="field">
+    <label for="tts_provider">Spraakmotor</label>
+    <select id="tts_provider" name="tts_provider">
+      {% for pid, p in providers.items() %}<option value="{{ pid }}" {% if values.tts_provider == pid %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="tts_voice">Piper-stem</label>
+    <select id="tts_voice" name="tts_voice">
+      {% for vid, label in providers.piper.voices() %}<option value="{{ vid }}" {% if values.tts_voice == vid %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <p class="help">Een stem wordt bij het eerste gebruik eenmalig gedownload (±60 MB).</p>
+  </div>
+  <div class="field">
+    <label for="tts_lang">Taal (Google)</label>
+    <select id="tts_lang" name="tts_lang">
+      {% for vid, label in providers.google.voices() %}<option value="{{ vid }}" {% if values.tts_lang == vid %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  <h2>Volume</h2>
+  <div class="field {% if errors.tts_volume %}has-error{% endif %}">
+    <label for="tts_volume">Spraak (0-100)</label>
+    <input id="tts_volume" name="tts_volume" type="number" min="0" max="100" value="{{ values.tts_volume }}" required>
+  </div>
+  <div class="field {% if errors.sound_volume %}has-error{% endif %}">
+    <label for="sound_volume">Geluiden (0-100)</label>
+    <input id="sound_volume" name="sound_volume" type="number" min="0" max="100" value="{{ values.sound_volume }}" required>
+  </div>
+  <div><button class="primary">Opslaan</button></div>
+</form>
+<section class="card">
+  <h2>Bot verplaatsen</h2>
+  <p class="help">Stuurt de bot nu naar het opgeslagen standaardkanaal.</p>
+  <button hx-post="/settings/go-home" hx-target="#flash">Nu naar het standaardkanaal</button>
+</section>
+<section class="card">
+  <h2>Stem testen</h2>
+  <p class="help">Gebruikt de opgeslagen instellingen: eerst opslaan, dan testen.</p>
+  <form hx-post="/settings/test-voice" hx-target="#flash" class="row wrap">
+    <label for="test-text" class="sr-only">Testzin</label>
+    <input id="test-text" name="text" placeholder="Hallo, ik ben Johan, de huis-DJ." maxlength="300">
+    <button><svg class="icon"><use href="#i-play"/></svg> Testen</button>
+  </form>
+</section>
+{% endblock %}

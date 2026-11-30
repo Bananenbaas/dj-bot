@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Overzicht{% endblock %}
+{% block content %}
+<h1>Overzicht</h1>
+<div class="grid">
+  <section class="card" hx-get="/partials/status" hx-trigger="load, every 5s" hx-swap="innerHTML">
+    {% include "partials/status.html" %}
+  </section>
+  <section class="card">
+    <h2>Laat Johan iets zeggen</h2>
+    <form hx-post="/say" hx-target="#flash" hx-swap="innerHTML" class="stack">
+      <label for="say-text">Tekst</label>
+      <textarea id="say-text" name="text" rows="3" maxlength="500" required></textarea>
+      <div class="row">
+        <button class="primary"><svg class="icon"><use href="#i-mic"/></svg> Uitspreken</button>
+        <button type="button" hx-post="/stop" hx-target="#flash"><svg class="icon"><use href="#i-stop"/></svg> Stoppen</button>
+      </div>
+    </form>
+  </section>
+</div>
+<section class="card">
+  <h2>Logboek</h2>
+  <div hx-get="/partials/log" hx-trigger="every 10s" hx-swap="innerHTML">
+    {% include "partials/log.html" %}
+  </div>
+</section>
+{% endblock %}

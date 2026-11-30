@@ -1,0 +1,35 @@
+# dj-bot: connector (TeamSpeak-client + bridge) en core (web-GUI, scripts, TTS).
+# Start: cp .env.example .env && vul in && docker compose up -d
+services:
+  connector:
+    image: ghcr.io/bananenbaas/dj-bot-connector-ts:latest
+    build: ./connector-ts
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - connector-data:/data
+    networks:
+      djbot:
+        # Unieke naam: een kale "connector" kan via DNS-zoekdomeinen van de host resolven.
+        aliases: [djbot-connector]
+
+  core:
+    image: ghcr.io/bananenbaas/dj-bot-core:latest
+    build: ./core
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DJBOT_BRIDGE_HOST: djbot-connector
+    volumes:
+      - core-data:/data
+    ports:
+      - "${WEB_BIND:-8080}:8080"
+    depends_on: [connector]
+    networks: [djbot]
+
+networks:
+  djbot: {}
+
+volumes:
+  connector-data: {}
+  core-data: {}

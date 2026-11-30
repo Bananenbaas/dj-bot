@@ -1,0 +1,9 @@
+# Privé: huidige SinusBot-data (database, identiteit, wachtwoorden) — nooit committen
+.private/
+.env
+data/
+__pycache__/
+*.pyc
+.venv/
+build/
+*.so

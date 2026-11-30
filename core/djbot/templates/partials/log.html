@@ -1,0 +1,10 @@
+{% if log %}
+<table class="log">
+  <thead><tr><th scope="col">Tijd</th><th scope="col">Bron</th><th scope="col">Bericht</th></tr></thead>
+  <tbody>
+  {% for e in log %}
+    <tr class="lvl-{{ e.level }}"><td>{{ e.ts|time }}</td><td>{{ e.source }}</td><td>{{ e.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Nog niets gelogd.</p>{% endif %}

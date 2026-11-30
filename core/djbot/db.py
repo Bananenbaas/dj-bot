@@ -1,0 +1,135 @@
+import json
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scripts (
+    id         TEXT PRIMARY KEY,
+    enabled    INTEGER NOT NULL DEFAULT 0,
+    settings   TEXT NOT NULL DEFAULT '{}',
+    updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sounds (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    filename    TEXT NOT NULL,
+    size        INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS log (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      INTEGER NOT NULL,
+    level   TEXT NOT NULL,
+    source  TEXT NOT NULL,
+    message TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS log_ts ON log (ts);
+"""
+
+LOG_RETENTION_MS = 14 * 24 * 3600 * 1000
+LOG_MAX_ROWS = 5000
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class Database:
+    def __init__(self, path: Path):
+        self._lock = threading.Lock()
+        self._conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA foreign_keys=ON")
+        self._conn.executescript(SCHEMA)
+
+    def execute(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+        with self._lock:
+            return self._conn.execute(sql, params)
+
+    def query(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
+        with self._lock:
+            return self._conn.execute(sql, params).fetchall()
+
+    # --- settings ---
+
+    def get_setting(self, key: str, default: Any = None) -> Any:
+        rows = self.query("SELECT value FROM settings WHERE key = ?", (key,))
+        return json.loads(rows[0]["value"]) if rows else default
+
+    def set_setting(self, key: str, value: Any) -> None:
+        self.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, json.dumps(value)),
+        )
+
+    # --- scripts ---
+
+    def get_script(self, script_id: str) -> tuple[bool, dict]:
+        rows = self.query("SELECT enabled, settings FROM scripts WHERE id = ?", (script_id,))
+        if not rows:
+            return False, {}
+        return bool(rows[0]["enabled"]), json.loads(rows[0]["settings"])
+
+    def save_script(self, script_id: str, enabled: bool | None = None, settings: dict | None = None) -> None:
+        cur_enabled, cur_settings = self.get_script(script_id)
+        self.execute(
+            "INSERT INTO scripts (id, enabled, settings, updated_at) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, settings = excluded.settings, "
+            "updated_at = excluded.updated_at",
+            (
+                script_id,
+                int(cur_enabled if enabled is None else enabled),
+                json.dumps(cur_settings if settings is None else settings),
+                now_ms(),
+            ),
+        )
+
+    # --- sounds ---
+
+    def list_sounds(self) -> list[sqlite3.Row]:
+        return self.query("SELECT * FROM sounds ORDER BY title COLLATE NOCASE")
+
+    def get_sound(self, sound_id: str) -> sqlite3.Row | None:
+        rows = self.query("SELECT * FROM sounds WHERE id = ?", (sound_id,))
+        return rows[0] if rows else None
+
+    def add_sound(self, sound_id: str, title: str, filename: str, size: int, duration_ms: int) -> None:
+        self.execute(
+            "INSERT OR REPLACE INTO sounds (id, title, filename, size, duration_ms, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (sound_id, title, filename, size, duration_ms, now_ms()),
+        )
+
+    def delete_sound(self, sound_id: str) -> None:
+        self.execute("DELETE FROM sounds WHERE id = ?", (sound_id,))
+
+    def rename_sound(self, sound_id: str, title: str) -> None:
+        self.execute("UPDATE sounds SET title = ? WHERE id = ?", (title, sound_id))
+
+    # --- log ---
+
+    def log(self, level: str, source: str, message: str) -> None:
+        self.execute(
+            "INSERT INTO log (ts, level, source, message) VALUES (?, ?, ?, ?)",
+            (now_ms(), level, source, message[:1000]),
+        )
+
+    def recent_log(self, limit: int = 50) -> list[sqlite3.Row]:
+        return self.query("SELECT * FROM log ORDER BY id DESC LIMIT ?", (limit,))
+
+    def cleanup_log(self) -> None:
+        self.execute("DELETE FROM log WHERE ts < ?", (now_ms() - LOG_RETENTION_MS,))
+        self.execute(
+            "DELETE FROM log WHERE id <= (SELECT id FROM log ORDER BY id DESC LIMIT 1 OFFSET ?)",
+            (LOG_MAX_ROWS,),
+        )

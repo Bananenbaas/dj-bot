@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Geluiden{% endblock %}
+{% block content %}
+<h1>Geluiden</h1>
+<section class="card">
+  <h2>Geluid toevoegen</h2>
+  <form hx-post="/sounds" hx-encoding="multipart/form-data" hx-target="#flash" class="row wrap">
+    <label for="up-file" class="sr-only">Bestand</label>
+    <input id="up-file" name="file" type="file" accept=".mp3,.wav,.ogg,.flac,.m4a,audio/*" required>
+    <label for="up-title" class="sr-only">Naam</label>
+    <input id="up-title" name="title" type="text" placeholder="Naam (optioneel)" maxlength="120">
+    <button class="primary"><svg class="icon"><use href="#i-plus"/></svg> Uploaden</button>
+  </form>
+  <p class="help">mp3, wav, ogg, flac of m4a; maximaal {{ max_mb }} MB en 10 minuten.</p>
+</section>
+<section class="card">
+  {% if sounds %}
+  <table class="list">
+    <thead><tr><th scope="col">Naam</th><th scope="col">Duur</th><th scope="col"><span class="sr-only">Acties</span></th></tr></thead>
+    <tbody>
+    {% for s in sounds %}
+      <tr>
+        <td>
+          <form hx-post="/sounds/{{ s.id }}/rename" hx-target="#flash" class="row">
+            <label for="t-{{ s.id }}" class="sr-only">Naam</label>
+            <input id="t-{{ s.id }}" name="title" value="{{ s.title }}" maxlength="120">
+            <button>Hernoemen</button>
+          </form>
+        </td>
+        <td>{{ s.duration_ms|duration }}</td>
+        <td class="row">
+          <button hx-post="/sounds/{{ s.id }}/play" hx-target="#flash" aria-label="{{ s.title }} afspelen"><svg class="icon"><use href="#i-play"/></svg></button>
+          <button class="danger" hx-post="/sounds/{{ s.id }}/delete" hx-target="closest tr" hx-swap="outerHTML" hx-confirm="'{{ s.title }}' verwijderen?" aria-label="{{ s.title }} verwijderen"><svg class="icon"><use href="#i-trash"/></svg></button>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nog geen geluiden.</p>{% endif %}
+</section>
+{% endblock %}

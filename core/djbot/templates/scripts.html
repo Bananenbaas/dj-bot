@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Scripts{% endblock %}
+{% block content %}
+<h1>Scripts</h1>
+<section class="card">
+  <table class="list">
+    <thead><tr><th scope="col">Script</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Acties</span></th></tr></thead>
+    <tbody>
+    {% for cls, enabled in items %}
+      <tr>
+        <td><strong>{{ cls.name }}</strong><br><span class="muted">{{ cls.description }}</span></td>
+        <td>{% include "partials/toggle.html" %}</td>
+        <td><a class="button" href="/scripts/{{ cls.id }}"><svg class="icon"><use href="#i-settings"/></svg> Instellingen</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

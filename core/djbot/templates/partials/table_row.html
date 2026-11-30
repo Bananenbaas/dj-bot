@@ -1,0 +1,6 @@
+<tr>
+  {% for col in f.columns %}
+  <td><input name="{{ f.key }}.{{ index }}.{{ col.key }}" value="{{ row.get(col.key) or '' }}" placeholder="{{ col.placeholder }}" aria-label="{{ col.label }}" maxlength="500"></td>
+  {% endfor %}
+  <td><button type="button" class="icon-btn" hx-get="/empty" hx-target="closest tr" hx-swap="outerHTML" aria-label="Rij verwijderen"><svg class="icon"><use href="#i-x"/></svg></button></td>
+</tr>
