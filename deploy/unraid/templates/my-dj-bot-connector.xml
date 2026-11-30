@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>dj-bot-connector</Name>
+  <Repository>ghcr.io/bananenbaas/dj-bot-connector-ts:latest</Repository>
+  <Registry>https://github.com/Bananenbaas/dj-bot/pkgs/container/dj-bot-connector-ts</Registry>
+  <Network>djbot</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Bananenbaas/dj-bot</Support>
+  <Project>https://github.com/Bananenbaas/dj-bot</Project>
+  <Overview>dj-bot connector: officiële TeamSpeak 3-client (headless) met bridge-plugin. Werkt met TeamSpeak 6- en 3-servers. Hoort bij de container dj-bot (web-GUI). Bij de eerste start wordt de TeamSpeak-client gedownload.</Overview>
+  <Category>Tools:</Category>
+  <WebUI/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/dj-bot/connector" Mode="rw" Description="TeamSpeak-client en identiteit (map moet van uid 1000 zijn)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dj-bot/connector</Config>
+  <Config Name="TeamSpeak-server" Target="TS_HOST" Default="" Mode="" Description="Adres van de TeamSpeak-server" Type="Variable" Display="always" Required="true" Mask="false"></Config>
+  <Config Name="TeamSpeak-poort" Target="TS_PORT" Default="9987" Mode="" Description="Voice-poort" Type="Variable" Display="always" Required="true" Mask="false">9987</Config>
+  <Config Name="Serverwachtwoord" Target="TS_SERVER_PASSWORD" Default="" Mode="" Description="Optioneel" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Naam op TeamSpeak" Target="BOT_NICKNAME" Default="Huis DJ Johan" Mode="" Description="Ook in de GUI te wijzigen" Type="Variable" Display="always" Required="true" Mask="false">Huis DJ Johan</Config>
+  <Config Name="Bridge-token" Target="DJBOT_BRIDGE_TOKEN" Default="" Mode="" Description="Gedeeld geheim met dj-bot, minimaal 16 tekens; in beide containers gelijk" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="TeamSpeak-licentie accepteren" Target="TS3_ACCEPT_LICENSE" Default="no" Mode="" Description="yes = je accepteert de licentie van de TeamSpeak-client (verplicht)" Type="Variable" Display="always" Required="true" Mask="false">no</Config>
+</Container>

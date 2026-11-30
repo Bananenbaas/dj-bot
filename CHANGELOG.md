@@ -17,7 +17,7 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 - GUI-pagina "AI": instellingen, status (sleutel, spraakmodel, verbruik vandaag, laatste fout), testvraag en de
   lijst met beschikbare modellen voor je sleutel.
 - `DJBOT_LOG_LEVEL` (DEBUG toont wat het lokale spraakmodel verstaat).
-- `deploy/unraid/docker-compose.yml` met installatie-instructies voor Unraid (Compose Manager, data in appdata).
+- Unraid: templates voor Add Container (zonder plugin) en `deploy/unraid/docker-compose.yml` voor Compose Manager Plus, met instructies.
 - `core`: web-GUI (FastAPI + HTMX) met login, een overzicht (status, wie er in het kanaal zit,
   "laat Johan iets zeggen", logboek), scripts aan/uit met automatisch gegenereerde
   instellingenformulieren, een geluidenbibliotheek (upload, afspelen, hernoemen, verwijderen)

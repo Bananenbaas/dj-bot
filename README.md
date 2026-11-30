@@ -32,7 +32,28 @@ en gebruiken named volumes, dus er zijn geen extra rechten nodig.
 
 ### Unraid
 
-Met de plugin **Docker Compose Manager** (te vinden onder Apps):
+**Optie A: zonder plugin (Add Container met templates)**
+
+1. In de Unraid-terminal:
+   ```bash
+   mkdir -p /mnt/user/appdata/dj-bot/connector /mnt/user/appdata/dj-bot/core
+   chown -R 1000:1000 /mnt/user/appdata/dj-bot
+   docker network create djbot
+   wget -q -P /boot/config/plugins/dockerMan/templates-user \
+     https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/templates/my-dj-bot-connector.xml \
+     https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/templates/my-dj-bot.xml
+   ```
+2. Zet **Settings → Docker → Preserve user defined networks** op **Yes**. Docker moet daarvoor
+   even uit. Zonder deze instelling verdwijnt het netwerk `djbot` na een herstart van Docker.
+3. **Docker → Add Container → Template: dj-bot-connector**. Vul de server, het bridge-token en
+   `TS3_ACCEPT_LICENSE=yes` in en klik **Apply**.
+4. **Docker → Add Container → Template: dj-bot**. Gebruik hetzelfde bridge-token, vul het
+   GUI-wachtwoord en de Gemini-sleutel in en klik **Apply**.
+5. Open de GUI via het WebUI-icoontje (`http://<nas-ip>:8090`).
+
+Updaten gaat via Unraid's eigen **Check for Updates**.
+
+**Optie B: met de plugin Compose Manager Plus** (onder Apps):
 
 1. Maak de appdata-mappen aan in de Unraid-terminal. De containers draaien als uid 1000:
    ```bash

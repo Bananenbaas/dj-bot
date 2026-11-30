@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>dj-bot</Name>
+  <Repository>ghcr.io/bananenbaas/dj-bot-core:latest</Repository>
+  <Registry>https://github.com/Bananenbaas/dj-bot/pkgs/container/dj-bot-core</Registry>
+  <Network>djbot</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Bananenbaas/dj-bot</Support>
+  <Project>https://github.com/Bananenbaas/dj-bot</Project>
+  <Overview>dj-bot: TeamSpeak-bot met web-GUI, scripts (welkom, berichten, geluiden), lokale TTS en "Hé Johan" (AI via Gemini). Heeft de container dj-bot-connector nodig in hetzelfde netwerk.</Overview>
+  <Category>Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs/>
+  <Config Name="Web-GUI" Target="8080" Default="8090" Mode="tcp" Description="Poort van de web-GUI" Type="Port" Display="always" Required="true" Mask="false">8090</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/dj-bot/core" Mode="rw" Description="Database, geluiden, stemmen (map moet van uid 1000 zijn)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dj-bot/core</Config>
+  <Config Name="Connector" Target="DJBOT_BRIDGE_HOST" Default="dj-bot-connector" Mode="" Description="Containernaam van de connector" Type="Variable" Display="advanced" Required="true" Mask="false">dj-bot-connector</Config>
+  <Config Name="Bridge-token" Target="DJBOT_BRIDGE_TOKEN" Default="" Mode="" Description="Zelfde waarde als bij dj-bot-connector" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="GUI-wachtwoord" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Leeg = GUI uit" Type="Variable" Display="always" Required="true" Mask="true"></Config>
+  <Config Name="Gemini API-sleutel" Target="GEMINI_API_KEY" Default="" Mode="" Description="Voor Hé Johan (gratis via Google AI Studio); leeg = AI uit" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Standaardnaam" Target="BOT_NICKNAME" Default="Huis DJ Johan" Mode="" Description="Naam die de GUI als standaard toont" Type="Variable" Display="advanced" Required="false" Mask="false">Huis DJ Johan</Config>
+  <Config Name="Tijdzone" Target="TZ" Default="Europe/Amsterdam" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Amsterdam</Config>
+</Container>

@@ -35,7 +35,7 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
   djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt, uitspreken
 tools/          ontwikkeltools (bridge_probe.py)
-deploy/unraid/  compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8090)
+deploy/unraid/  templates/ (Unraid Add Container, netwerk `djbot`) en compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8090)
 .private/       huidige SinusBot-data van de eigenaar — NOOIT committen (in .gitignore)
 ```
 
@@ -108,6 +108,8 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   (`gemini.retryable`: 429/5xx/time-out) en een time-out van 12 s.
 - **`addressed` wordt door het Lite-model niet streng toegepast** (ook "ik ga koffie halen" kreeg
   true) → het lokale wake word is de echte poort; `addressed` is alleen een extra vangnet.
+- **Unraid zonder compose: core vindt de connector niet na een herstart van Docker** → het eigen netwerk
+  `djbot` verdwijnt, tenzij *Settings → Docker → Preserve user defined networks* op Yes staat.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
