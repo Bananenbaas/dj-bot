@@ -14,7 +14,7 @@
   <Icon/>
   <ExtraParams/>
   <PostArgs/>
-  <Config Name="Web-GUI" Target="8080" Default="8090" Mode="tcp" Description="Poort van de web-GUI" Type="Port" Display="always" Required="true" Mask="false">8090</Config>
+  <Config Name="Web-GUI" Target="8080" Default="8087" Mode="tcp" Description="Poort van de web-GUI" Type="Port" Display="always" Required="true" Mask="false">8087</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/dj-bot/core" Mode="rw" Description="Database, geluiden, stemmen (map moet van uid 1000 zijn)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dj-bot/core</Config>
   <Config Name="Connector" Target="DJBOT_BRIDGE_HOST" Default="dj-bot-connector" Mode="" Description="Containernaam van de connector" Type="Variable" Display="advanced" Required="true" Mask="false">dj-bot-connector</Config>
   <Config Name="Bridge-token" Target="DJBOT_BRIDGE_TOKEN" Default="" Mode="" Description="Zelfde waarde als bij dj-bot-connector" Type="Variable" Display="always" Required="true" Mask="true"></Config>

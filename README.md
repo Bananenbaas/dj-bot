@@ -24,7 +24,7 @@ docker compose pull         # of: docker compose build
 docker compose up -d
 ```
 
-De GUI staat daarna op `http://<host>:8080`. Bij de eerste start downloadt de connector de
+De GUI staat daarna op `http://<host>:8087` (dezelfde poort als SinusBot; zet SinusBot eerst uit). Bij de eerste start downloadt de connector de
 TeamSpeak-client (±110 MB) en de core bij het eerste gebruik een stem (±60 MB).
 
 Met Podman: `podman compose up -d` (of `podman-compose`). De containers draaien als uid 1000
@@ -49,7 +49,7 @@ en gebruiken named volumes, dus er zijn geen extra rechten nodig.
    `TS3_ACCEPT_LICENSE=yes` in en klik **Apply**.
 4. **Docker → Add Container → Template: dj-bot**. Gebruik hetzelfde bridge-token, vul het
    GUI-wachtwoord en de Gemini-sleutel in en klik **Apply**.
-5. Open de GUI via het WebUI-icoontje (`http://<nas-ip>:8090`).
+5. Open de GUI via het WebUI-icoontje (`http://<nas-ip>:8087`).
 
 Updaten gaat via Unraid's eigen **Check for Updates**.
 
@@ -63,9 +63,9 @@ Updaten gaat via Unraid's eigen **Check for Updates**.
 2. Ga naar **Docker → Compose → Add New Stack**, met de naam `dj-bot`.
 3. **Edit Stack → Compose File**: plak `deploy/unraid/docker-compose.yml`.
    **Edit Stack → ENV File**: plak je ingevulde `.env` (zie `.env.example`).
-   `WEB_BIND=8090` zet de GUI op poort 8090.
+   `WEB_BIND=8087` zet de GUI op poort 8087.
 4. Kies **Compose Up**. Bij de eerste start downloadt de connector de TeamSpeak-client (±110 MB).
-   De GUI staat op `http://<nas-ip>:8090` (ook via het WebUI-icoontje).
+   De GUI staat op `http://<nas-ip>:8087` (ook via het WebUI-icoontje).
 
 Updaten: **Compose Pull** en daarna **Compose Up**, of laat dat aan Watchtower of de Auto Update-plugin over.
 
@@ -138,7 +138,7 @@ Privacy:
 | `TS3_ACCEPT_LICENSE` | `no` | `yes` = de licentie van de TeamSpeak-client accepteren (verplicht) |
 | `DJBOT_BRIDGE_TOKEN` | — | Gedeeld geheim tussen connector en core (min. 16 tekens) |
 | `ADMIN_PASSWORD` | — | Wachtwoord van de web-GUI; leeg = GUI uit |
-| `WEB_BIND` | `8080` | Hostpoort van de GUI |
+| `WEB_BIND` | `8087` | Hostpoort van de GUI (zelfde als SinusBot) |
 | `WEB_SECURE_COOKIE` | `false` | `true` achter HTTPS |
 | `GEMINI_API_KEY` | — | Sleutel voor "Hé Johan"; leeg = AI uit |
 | `TZ` | `Europe/Amsterdam` | Tijdzone voor o.a. het afsluitbericht |

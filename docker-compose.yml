@@ -23,7 +23,7 @@ services:
     volumes:
       - core-data:/data
     ports:
-      - "${WEB_BIND:-8080}:8080"
+      - "${WEB_BIND:-8087}:8080"
     depends_on: [connector]
     networks: [djbot]
 

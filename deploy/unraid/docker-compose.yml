@@ -22,11 +22,11 @@ services:
     volumes:
       - /mnt/user/appdata/dj-bot/core:/data
     ports:
-      - "${WEB_BIND:-8090}:8080"
+      - "${WEB_BIND:-8087}:8080"
     depends_on: [connector]
     networks: [djbot]
     labels:
-      net.unraid.docker.webui: "http://[IP]:[PORT:8090]/"
+      net.unraid.docker.webui: "http://[IP]:[PORT:8087]/"
 
 networks:
   djbot: {}

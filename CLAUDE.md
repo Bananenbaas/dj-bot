@@ -35,7 +35,7 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
   djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt, uitspreken
 tools/          ontwikkeltools (bridge_probe.py)
-deploy/unraid/  templates/ (Unraid Add Container, netwerk `djbot`) en compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8090)
+deploy/unraid/  templates/ (Unraid Add Container, netwerk `djbot`) en compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8087)
 .private/       huidige SinusBot-data van de eigenaar — NOOIT committen (in .gitignore)
 ```
 
