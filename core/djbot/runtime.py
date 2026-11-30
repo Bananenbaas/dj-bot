@@ -42,6 +42,7 @@ class Client:
     uid: str
     nick: str
     channel: int
+    away: bool = False
 
 
 @dataclass
@@ -179,7 +180,8 @@ class Bot:
             self.db.log("warning", "bot", "verbinding met TeamSpeak verbroken")
         elif kind == "clients":
             self.state.clients = {
-                int(c["clid"]): Client(int(c["clid"]), c.get("uid", ""), c.get("nick", ""), int(c.get("channel", 0)))
+                int(c["clid"]): Client(int(c["clid"]), c.get("uid", ""), c.get("nick", ""), int(c.get("channel", 0)),
+                                       bool(c.get("away", 0)))
                 for c in ev.get("list", [])
             }
             for c in self.state.clients.values():
@@ -189,6 +191,22 @@ class Bot:
             self.state.channels = {int(c["id"]): c.get("name", "") for c in ev.get("list", [])}
         elif kind == "move":
             await self._on_move(ev)
+        elif kind == "update":
+            info = ev.get("client") or {}
+            cached = self.state.clients.get(int(info.get("clid", 0)))
+            if cached is not None:
+                was_away, cached.away = cached.away, bool(info.get("away", 0))
+                cached.nick = info.get("nick") or cached.nick
+                if was_away != cached.away and cached.clid != self.state.me:
+                    self.db.log("info", "ts", f"{cached.nick} is {'AFK' if cached.away else 'terug'}")
+                    self._dispatch("on_away", cached, cached.away)
+        elif kind == "server_error":
+            msg = f"{ev.get('msg', '')} {ev.get('extra', '')}".strip()
+            if ev.get("action") == "move":
+                target = self.state.clients.get(int(ev.get("target", 0)))
+                who = target.nick if target else "iemand"
+                msg = f"{who} verplaatsen mislukt: {msg} (geef Johans servergroep het recht i_client_move_power)"
+            self.db.log("error", "ts", msg)
         elif kind == "talk":
             self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
         elif kind == "text":
@@ -209,6 +227,7 @@ class Bot:
             info.get("uid") or (cached.uid if cached else ""),
             info.get("nick") or (cached.nick if cached else ""),
             to_ch,
+            bool(info.get("away", cached.away if cached else 0)),
         )
         if clid != self.state.me and to_ch:
             self.db.seen_person(client.uid, client.nick)
@@ -295,6 +314,9 @@ class Bot:
 
     async def move(self, channel: int, password: str = "") -> None:
         await self.bridge.command("move", channel, password)
+
+    async def move_client(self, clid: int, channel: int, password: str = "") -> None:
+        await self.bridge.command("moveclient", clid, channel, password)
 
     async def chat_client(self, clid: int, text: str) -> None:
         await self.bridge.command("privmsg", clid, text)

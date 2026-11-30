@@ -7,6 +7,12 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- Script **AFK-verhuizer**: wie zichzelf op AFK (away) zet, gaat naar het ingestelde AFK-kanaal, eventueel na
+  een wachttijd. Bij terugkomst gaat die persoon terug naar het vorige kanaal, maar alleen als die nog in het
+  AFK-kanaal zit. Uitzonderingen per UID; het vorige kanaal blijft bewaard bij een herstart. Mislukt het
+  verplaatsen (geen rechten), dan staat dat met uitleg in het logboek.
+- `connector-ts`: away-status in client-events (`update`, plus `away` in `clients`/`move`), commando's
+  `moveclient` en `away`, en serverfouten op eigen verzoeken als `server_error` (via `createReturnCode`).
 - Script **Chatcommando's** (kanaalchat of privébericht aan Johan): `!zeg <tekst>`, `!geluid <naam>`
   (een deel van de naam is genoeg), `!geluiden`, `!johan <vraag>` (AI, telt mee voor de daglimiet), `!stop` en
   `!help`. Per commando aan of uit te zetten, met wachttijd per persoon en een optionele UID-lijst. BBCode

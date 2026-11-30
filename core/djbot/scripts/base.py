@@ -181,3 +181,6 @@ class Script:
 
     async def on_text(self, event: dict) -> None:
         pass
+
+    async def on_away(self, client: "Client", away: bool) -> None:
+        pass

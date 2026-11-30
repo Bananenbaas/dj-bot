@@ -212,6 +212,86 @@ class FollowMe(Script):
             await self.bot.move(to_channel, "")
 
 
+class AfkMover(Script):
+    id = "afk"
+    name = "AFK-verhuizer"
+    description = ("Wie zichzelf op AFK (away) zet, gaat naar het AFK-kanaal; bij terugkomst weer naar het "
+                   "vorige kanaal. Johans servergroep heeft daarvoor het recht i_client_move_power nodig.")
+    fields = [
+        Field("channel", "AFK-kanaal", "channel"),
+        Field("password", "Wachtwoord van het AFK-kanaal (optioneel)", "password"),
+        Field("delay", "Wachttijd voordat iemand verplaatst wordt (seconden, 0 = direct)", "number",
+              default=0, min=0, max=3600),
+        Field("return", "Bij terugkomst terug naar het vorige kanaal", "bool", default=True),
+        Field("exclude", "Nooit verplaatsen: UID's (één per regel)", "lines"),
+    ]
+    STORE = "afk_previous"  # uid -> vorig kanaal; overleeft een herstart
+
+    async def start(self):
+        self._pending: dict[int, asyncio.Task] = {}
+        if self.bot.state.me:
+            await self.on_ready()
+
+    def _prev(self) -> dict:
+        return self.bot.db.get_setting(self.STORE, {})
+
+    def _set_prev(self, uid: str, channel: int | None) -> None:
+        prev = self._prev()
+        if channel is None:
+            prev.pop(uid, None)
+        else:
+            prev[uid] = channel
+        self.bot.db.set_setting(self.STORE, prev)
+
+    def _eligible(self, client) -> bool:
+        target = self.s["channel"]
+        return bool(target) and client.clid != self.bot.state.me and client.uid not in self.s["exclude"] \
+            and client.channel != target
+
+    async def _move_to_afk(self, client) -> None:
+        current = self.bot.state.clients.get(client.clid)
+        if current is None or not current.away or not self._eligible(current):
+            return
+        self._set_prev(current.uid, current.channel)
+        self.info(f"{current.nick} is AFK en wordt naar het AFK-kanaal verplaatst")
+        await self.bot.move_client(current.clid, self.s["channel"], self.s["password"] or "")
+
+    async def _delayed(self, client) -> None:
+        await asyncio.sleep(int(self.s["delay"] or 0))
+        self._pending.pop(client.clid, None)
+        await self._move_to_afk(client)
+
+    async def on_ready(self):
+        # Wie al AFK was toen Johan verbond, ook verplaatsen.
+        for client in list(self.bot.state.clients.values()):
+            if client.away:
+                await self.on_away(client, True)
+
+    async def on_away(self, client, away):
+        task = self._pending.pop(client.clid, None)
+        if task:
+            task.cancel()
+        if away:
+            if not self._eligible(client):
+                return
+            if int(self.s["delay"] or 0) > 0:
+                self._pending[client.clid] = self.spawn(self._delayed(client))
+            else:
+                await self._move_to_afk(client)
+            return
+        previous = self._prev().get(client.uid)
+        self._set_prev(client.uid, None)
+        if self.s["return"] and previous and client.channel == self.s["channel"]:
+            self.info(f"{client.nick} is terug en wordt naar het vorige kanaal verplaatst")
+            await self.bot.move_client(client.clid, previous, "")
+
+    async def on_move(self, client, from_channel, to_channel):
+        # Zelf weggegaan uit het AFK-kanaal, of van de server: niets meer terugzetten.
+        if to_channel == 0 or (from_channel == self.s["channel"] and to_channel != self.s["channel"]):
+            if client.uid in self._prev():
+                self._set_prev(client.uid, None)
+
+
 BBCODE_RE = re.compile(r"\[/?[a-zA-Z]+(=[^\]]*)?\]")
 
 
@@ -293,4 +373,4 @@ class ChatCommands(Script):
             await self.bot.bridge.clear_audio()
 
 
-BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe, ChatCommands]
+BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe, ChatCommands, AfkMover]

@@ -51,9 +51,9 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 
 | Type | Richting | Payload |
 |---|---|---|
-| `0x01` EVENT | plugin → core | JSON: `ready`, `status`, `move`, `text`, `talk`, `speaking`, `clients`, `channels`, `error` |
+| `0x01` EVENT | plugin → core | JSON: `ready`, `status`, `move`, `update` (client-variabelen, o.a. `away`), `text`, `talk`, `speaking`, `clients`, `channels`, `server_error` (`action`, `target`, `msg`), `error` |
 | `0x02` VOICE | plugin → core | `[clid:2 LE]` + PCM s16le 48 kHz mono (per spreker, gedecodeerd) |
-| `0x10` COMMAND | core → plugin | tekst, velden met `\t`: `clients`, `channels`, `ready`, `move\t<cid>\t<pw>`, `chanmsg\t<tekst>`, `privmsg\t<clid>\t<tekst>`, `poke\t<clid>\t<tekst>`, `nick\t<naam>` |
+| `0x10` COMMAND | core → plugin | tekst, velden met `\t`: `clients`, `channels`, `ready`, `move\t<cid>\t<pw>`, `moveclient\t<clid>\t<cid>\t<pw>`, `away\t<0|1>\t<bericht>`, `chanmsg\t<tekst>`, `privmsg\t<clid>\t<tekst>`, `poke\t<clid>\t<tekst>`, `nick\t<naam>` |
 | `0x11` AUDIO_OUT | core → plugin | PCM s16le 48 kHz mono; wordt in realtime (20 ms-frames) verzonden |
 | `0x12` AUDIO_CLEAR | core → plugin | uitvoerbuffer legen (onderbreken) |
 
@@ -108,6 +108,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   billing met prepaid tegoed aan; dan geldt de gratis tier niet. Dit geldt voor het hele project
   en alle modellen → een sleutel uit een project zonder billing, of tegoed bijkopen. De GUI toont
   dit als "Laatste fout".
+- **Geen serverfout bij een mislukt `requestClientMove`** → (1) zelfgekozen returnCode-strings worden
+  genegeerd; maak ze met `ts3.createReturnCode(pluginID, …)` (pluginID uit `ts3plugin_registerPluginID`).
+  (2) Rechtenfouten komen via `ts3plugin_onServerPermissionErrorEvent`, niet via `onServerErrorEvent`.
+- **"build-done" terwijl de plugin niet compileerde** → een grep-filter in een pipe verbergt de exitcode
+  van `docker build`; controleer `docker build` altijd met `if …; then`.
 - **Live API antwoordt niet na de eerste zin** → `audioStreamEnd` sluit geen beurt af; de server-VAD
   herkent het einde aan stilte, en TeamSpeak stuurt geen stilte → na elke beurt 1 s nullen sturen
   (`END_SILENCE_CHUNKS`; ook als vangnet na 0,8 s zonder audio).

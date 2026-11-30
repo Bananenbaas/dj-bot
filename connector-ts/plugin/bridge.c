@@ -203,7 +203,9 @@ static void sb_client(struct sbuf* s, uint64 sch, anyID clid)
     sb_jstr(s, uid);
     sb_put(s, ",\"nick\":", 8);
     sb_jstr(s, nick);
-    sb_printf(s, ",\"channel\":%llu}", (unsigned long long)ch);
+    int away = 0;
+    ts3.getClientVariableAsInt(sch, clid, CLIENT_AWAY, &away);
+    sb_printf(s, ",\"channel\":%llu,\"away\":%d}", (unsigned long long)ch, away ? 1 : 0);
     if (uid)
         ts3.freeMemory(uid);
     if (nick)
@@ -438,6 +440,8 @@ static int split_fields(char* s, char** out, int max)
     return n;
 }
 
+static const char* make_return_code(anyID clid);
+
 static void handle_command(char* cmd)
 {
     uint64 sch = atomic_load(&active_sch);
@@ -464,6 +468,13 @@ static void handle_command(char* cmd)
         ts3.requestSendChannelTextMsg(sch, f[1], ch, NULL);
     } else if (!strcmp(f[0], "privmsg") && n >= 3) {
         ts3.requestSendPrivateTextMsg(sch, f[2], (anyID)strtoul(f[1], NULL, 10), NULL);
+    } else if (!strcmp(f[0], "moveclient") && n >= 3) {
+        anyID target = (anyID)strtoul(f[1], NULL, 10);
+        ts3.requestClientMove(sch, target, strtoull(f[2], NULL, 10), n >= 4 ? f[3] : "", make_return_code(target));
+    } else if (!strcmp(f[0], "away") && n >= 2) {
+        ts3.setClientSelfVariableAsInt(sch, CLIENT_AWAY, atoi(f[1]) ? AWAY_ZZZ : AWAY_NONE);
+        ts3.setClientSelfVariableAsString(sch, CLIENT_AWAY_MESSAGE, n >= 3 ? f[2] : "");
+        ts3.flushClientSelfUpdates(sch, NULL);
     } else if (!strcmp(f[0], "poke") && n >= 3) {
         ts3.requestClientPoke(sch, (anyID)strtoul(f[1], NULL, 10), f[2], NULL);
     } else if (!strcmp(f[0], "nick") && n >= 2) {
@@ -660,6 +671,51 @@ EXPORT const char* ts3plugin_author(void) { return "Mairel Solutions"; }
 EXPORT const char* ts3plugin_description(void) { return "Audio/event bridge for dj-bot"; }
 EXPORT void        ts3plugin_setFunctionPointers(const struct TS3Functions funcs) { ts3 = funcs; }
 EXPORT void        ts3plugin_freeMemory(void* data) { free(data); }
+
+/* Return codes moeten via createReturnCode met onze plugin-ID gemaakt worden; alleen dan stuurt de
+ * client serverfouten op die verzoeken naar deze plugin. We onthouden welke code bij welke client hoort. */
+static char plugin_id[128];
+#define RC_SLOTS 32
+static struct {
+    char  code[64];
+    anyID clid;
+} rc_slots[RC_SLOTS];
+static int             rc_next;
+static pthread_mutex_t rc_lock = PTHREAD_MUTEX_INITIALIZER;
+
+EXPORT void ts3plugin_registerPluginID(const char* id)
+{
+    snprintf(plugin_id, sizeof plugin_id, "%s", id ? id : "");
+}
+
+static const char* make_return_code(anyID clid)
+{
+    pthread_mutex_lock(&rc_lock);
+    int slot = rc_next++ % RC_SLOTS;
+    rc_slots[slot].code[0] = 0;
+    if (plugin_id[0])
+        ts3.createReturnCode(plugin_id, rc_slots[slot].code, sizeof rc_slots[slot].code);
+    rc_slots[slot].clid = clid;
+    pthread_mutex_unlock(&rc_lock);
+    return rc_slots[slot].code[0] ? rc_slots[slot].code : NULL;
+}
+
+static int lookup_return_code(const char* code, anyID* clid)
+{
+    if (!code || !code[0])
+        return 0;
+    pthread_mutex_lock(&rc_lock);
+    int found = 0;
+    for (int i = 0; i < RC_SLOTS; i++) {
+        if (rc_slots[i].code[0] && !strcmp(rc_slots[i].code, code)) {
+            *clid = rc_slots[i].clid;
+            found = 1;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&rc_lock);
+    return found;
+}
 EXPORT int         ts3plugin_requestAutoload(void) { return 1; }
 
 EXPORT int ts3plugin_init(void)
@@ -858,4 +914,50 @@ EXPORT void ts3plugin_onEditPlaybackVoiceDataEvent(uint64 sch, anyID clid, short
         mono[i] = (int16_t)(acc / channels);
     }
     queue_push(F_VOICE, hdr, 2, mono, (uint32_t)n * 2);
+}
+
+EXPORT void ts3plugin_onUpdateClientEvent(uint64 sch, anyID clid, anyID invokerID, const char* invokerName, const char* invokerUid)
+{
+    (void)invokerID;
+    (void)invokerName;
+    (void)invokerUid;
+    struct sbuf s = {0};
+    sb_printf(&s, "{\"ev\":\"update\",\"client\":");
+    sb_client(&s, sch, clid);
+    sb_put(&s, "}", 1);
+    emit(&s);
+}
+
+EXPORT int ts3plugin_onServerErrorEvent(uint64 sch, const char* errorMessage, unsigned int error, const char* returnCode, const char* extraMessage)
+{
+    (void)sch;
+    anyID target = 0;
+    if (!lookup_return_code(returnCode, &target))
+        return 0;
+    if (error != ERROR_ok) {
+        struct sbuf s = {0};
+        sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"move\",\"target\":%u,\"error\":%u,\"msg\":", (unsigned)target, error);
+        sb_jstr(&s, errorMessage);
+        sb_put(&s, ",\"extra\":", 9);
+        sb_jstr(&s, extraMessage);
+        sb_put(&s, "}", 1);
+        emit(&s);
+    }
+    return 1; /* eigen verzoek: geen foutdialoog in de (onzichtbare) client */
+}
+
+/* Rechtenfouten (bijv. geen i_client_move_power) komen via deze callback, niet via onServerErrorEvent. */
+EXPORT int ts3plugin_onServerPermissionErrorEvent(uint64 sch, const char* errorMessage, unsigned int error, const char* returnCode, unsigned int failedPermissionID)
+{
+    (void)sch;
+    anyID target = 0;
+    if (!lookup_return_code(returnCode, &target))
+        return 0;
+    struct sbuf s = {0};
+    sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"move\",\"target\":%u,\"error\":%u,\"permission_id\":%u,\"msg\":",
+              (unsigned)target, error, failedPermissionID);
+    sb_jstr(&s, errorMessage);
+    sb_put(&s, "}", 1);
+    emit(&s);
+    return 1;
 }

@@ -107,6 +107,14 @@ Verschillen met SinusBot:
 Zet onder **Scripts** het script "Chatcommando's" aan. Daarna werken in de kanaalchat (of als privébericht
 aan Johan): `!zeg <tekst>`, `!geluid <naam>`, `!geluiden`, `!johan <vraag>`, `!stop` en `!help`.
 
+## AFK-verhuizer
+
+Zet onder **Scripts** de "AFK-verhuizer" aan en kies het AFK-kanaal. Wie in TeamSpeak de status Away
+aanzet, gaat naar dat kanaal; na terugkomst weer naar het vorige kanaal. Johans servergroep heeft
+daarvoor het recht **`i_client_move_power`** nodig (minstens zo hoog als `i_client_needed_move_power`
+van de mensen die verplaatst moeten worden). Ontbreekt dat, dan meldt het logboek dat.
+Hiervoor moeten **beide** containers bijgewerkt zijn.
+
 ## AI: "Hé Johan"
 
 1. Maak een gratis API-sleutel in [Google AI Studio](https://aistudio.google.com), in een project
