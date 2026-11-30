@@ -68,5 +68,8 @@ url="ts3server://${TS_HOST}?port=${TS_PORT:-9987}&nickname=$(urlencode "${BOT_NI
 [ -n "${TS_CHANNEL_ID:-}" ] && url+="&cid=$(urlencode "$TS_CHANNEL_ID")"
 [ -n "${TS_CHANNEL_PASSWORD:-}" ] && url+="&channelpassword=$(urlencode "$TS_CHANNEL_PASSWORD")"
 
+# Zelfde omgeving als ts3client_runscript.sh, maar de client direct exec'en zodat hij
+# SIGTERM ontvangt (de plugin logt dan netjes uit; zie CLAUDE.md).
 cd "$CLIENT_DIR"
-exec ./ts3client_runscript.sh "$url"
+export KDEDIRS= KDEDIR= QTDIR=. QT_PLUGIN_PATH=. LD_LIBRARY_PATH=".:${LD_LIBRARY_PATH:-}"
+exec ./ts3client_linux_amd64 "$url"

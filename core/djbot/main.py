@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -10,7 +11,7 @@ from .web import create_app
 
 
 def build_app():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=os.environ.get("DJBOT_LOG_LEVEL", "INFO").upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     cfg = config.load()
     db = Database(cfg.data_dir / "djbot.sqlite")
     bot = Bot(cfg, db)

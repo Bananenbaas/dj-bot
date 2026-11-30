@@ -29,6 +29,11 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/tts/          providers: piper (lokaal), google (onofficieel)
   djbot/sounds.py     upload: magic bytes → ffmpeg-decode → opgeslagen als 48 kHz mono WAV
   djbot/importer.py   SinusBot-import (instellingen + geluiden)
+  djbot/ai/stt.py         Vosk (vosk-model-small-nl-0.22, sha256-gepind) voor het wake word
+  djbot/ai/listener.py    per spreker bufferen → uiting (talk-event / 0,8 s stilte) → 48→16 kHz →
+                          transcriptie eerste 5 s → question / wake_only / stop / followup
+  djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
+  djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt, uitspreken
 tools/          ontwikkeltools (bridge_probe.py)
 .private/       huidige SinusBot-data van de eigenaar — NOOIT committen (in .gitignore)
 ```
@@ -85,6 +90,23 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **htmx swapt standaard geen 4xx/5xx-responses** → `responseHandling` in de `htmx-config`
   meta-tag (base.html) zodat foutmeldingen in `#flash` verschijnen. `includeIndicatorStyles:false`
   is nodig voor de CSP zonder `unsafe-inline`.
+- **"Maximum number of connections with the same identity exceeded" na een herstart** → de
+  client werd hard gekild (runscript stuurde SIGTERM niet door), waardoor de oude sessie op de
+  server bleef hangen tot de time-out → de entrypoint `exec`t de binary direct, en de plugin vangt
+  SIGTERM af (semaphore → thread → `stopConnection` → `_exit`). De herstart duurt nu ~4 s.
+- **Vosk met een beperkte grammatica (alleen "johan") als wake word** → het model drukt alles
+  in de grammatica, met vals alarm bij 32 van 55 zinnen → volledige transcriptie en dan zoeken
+  op het woord (24/24 herkend bij verstaanbare stemmen, vals alarm 2/55: "Joran"). Gemini's
+  `addressed`-veld vangt de rest af.
+- **Gemini HTTP 402 "prepayment credits are depleted"** → het Google-project achter de sleutel heeft
+  billing met prepaid tegoed aan; dan geldt de gratis tier niet. Dit geldt voor het hele project
+  en alle modellen → een sleutel uit een project zonder billing, of tegoed bijkopen. De GUI toont
+  dit als "Laatste fout".
+- **Grote Flash-modellen (3.5/3.7/3.8, flash-latest) gaven op de gratis tier 503 "high demand" of
+  time-outs (30-11-2026)** → standaard `gemini-flash-lite-latest` met een reservemodel
+  (`gemini.retryable`: 429/5xx/time-out) en een time-out van 12 s.
+- **`addressed` wordt door het Lite-model niet streng toegepast** (ook "ik ga koffie halen" kreeg
+  true) → het lokale wake word is de echte poort; `addressed` is alleen een extra vangnet.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -104,10 +126,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   HMAC-sessiecookie (sleutel in `/data/session.key`), CSRF via Origin-check + SameSite=Strict,
   rate limit op de login.
 
-## Volgende fasen
+## Volgende stappen
 
-- Fase 2: wake word ("Hé Johan", openWakeWord) → Gemini (audio rechtstreeks) → TTS.
-  VOICE-frames komen al per spreker binnen (`Bridge.on_voice`).
+- Andere LLM-providers (Claude/OpenAI/Ollama) hebben eerst tekst nodig: volledige transcriptie
+  (Vosk of Whisper) → tekstmodel. De interface in `assistant.answer(text=...)` bestaat al.
+- Optioneel: Gemini-TTS-stemmen als extra stemoptie.
 - Later: Discord-connector met hetzelfde bridge-protocol.
 
 ## Testen
@@ -117,6 +140,12 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   zegt (`record`), en een FFT of energieprofiel bevestigt de audio.
 - Formulieren: per script GET → formulier terugposten → instellingen in de DB moeten exact
   gelijk blijven (roundtrip-test). Geluidenlijsten vergelijken als verzameling.
+- AI-luisterlogica offline testen: gesynthetiseerde zinnen in blokjes van 20 ms aan `Listener`
+  voeren (zie de geschiedenis van fase 2). Dat is betrouwbaar en raakt geen echte gebruikers.
+- **Spraaktests op de echte server alleen in een kanaal waar zeker geen echte gebruikers kunnen
+  komen** (met wachtwoord). Op 30-11-2026 kwamen er echte gebruikers in het testkanaal
+  terwijl de AI-test liep. Hun spraak werd lokaal verwerkt en er ging één fragment naar de
+  lokale nep-Gemini. De test is direct gestopt en alle opnames zijn verwijderd.
 - Let op bij testen op de echte server: zet de scripts van de testbot uit. Welkom begroet
   bij elke join op de server, en een geïmporteerd standaardkanaal verplaatst de bot naar
   het kanaal van de echte gebruikers. Zet `home_channel` in de test-DB op een leeg kanaal.

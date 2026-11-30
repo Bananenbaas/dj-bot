@@ -1,6 +1,7 @@
 """Web-GUI (FastAPI + Jinja2 + HTMX)."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import secrets
@@ -16,7 +17,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import re
+
 from . import sounds as sound_store
+from .ai import gemini
+from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
 from .runtime import HOME_MODES, Bot
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
@@ -373,5 +378,102 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         if not await bot.say(text, source="web"):
             return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
         return flash(request, "Testzin wordt uitgesproken.")
+
+    # --- AI ---
+
+    def ai_ctx() -> dict:
+        a = bot.assistant
+        return {
+            "values": {k: a.setting(k) for k in AI_DEFAULTS},
+            "key_set": bool(api_key()),
+            "usage": a.usage_today(),
+            "stt_ready": a.stt.ready,
+            "stt_error": a.stt.error,
+            "last_error": a.last_error,
+            "default_persona": DEFAULT_PERSONA,
+        }
+
+    @app.get("/ai")
+    async def ai_page(request: Request):
+        return render(request, "ai.html", errors={}, **ai_ctx())
+
+    @app.post("/ai")
+    async def save_ai(request: Request):
+        form = await request.form()
+        errors: dict[str, str] = {}
+
+        def lines(name: str, max_items: int, max_len: int) -> list[str]:
+            items = [ln.strip() for ln in str(form.get(name, "")).splitlines() if ln.strip()]
+            if len(items) > max_items or any(len(i) > max_len for i in items):
+                errors[name] = f"maximaal {max_items} regels van {max_len} tekens"
+            return items
+
+        def number(name: str, lo: int, hi: int) -> int:
+            raw = str(form.get(name, "")).strip()
+            if not raw.isdigit() or not lo <= int(raw) <= hi:
+                errors[name] = f"tussen {lo} en {hi}"
+                return lo
+            return int(raw)
+
+        model = str(form.get("ai_model", "")).strip()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", model):
+            errors["ai_model"] = "ongeldige modelnaam"
+        fallback = str(form.get("ai_fallback_model", "")).strip()
+        if fallback and not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", fallback):
+            errors["ai_fallback_model"] = "ongeldige modelnaam"
+        persona = str(form.get("ai_persona", "")).strip() or DEFAULT_PERSONA
+        if len(persona) > 2000:
+            errors["ai_persona"] = "maximaal 2000 tekens"
+        wake = [w.lower() for w in lines("ai_wake_words", 10, 20)]
+        if not wake or any(not re.fullmatch(r"[a-zà-ÿ]{2,20}", w) for w in wake):
+            errors["ai_wake_words"] = "één woord per regel, alleen letters"
+        ack = " ".join(str(form.get("ai_ack", "")).split())
+        if len(ack) > 100:
+            errors["ai_ack"] = "maximaal 100 tekens"
+        values = {
+            "ai_enabled": form.get("ai_enabled") == "on",
+            "ai_model": model,
+            "ai_fallback_model": fallback,
+            "ai_persona": persona,
+            "ai_wake_words": wake,
+            "ai_ack": ack,
+            "ai_max_sentences": number("ai_max_sentences", 1, 10),
+            "ai_chat_reply": form.get("ai_chat_reply") == "on",
+            "ai_user_cooldown": number("ai_user_cooldown", 0, 3600),
+            "ai_daily_limit": number("ai_daily_limit", 0, 100000),
+            "ai_allowed_uids": lines("ai_allowed_uids", 200, 64),
+        }
+        if errors:
+            ctx = ai_ctx()
+            ctx["values"] = values
+            return render(request, "ai.html", status=400, errors=errors, **ctx)
+        for key, value in values.items():
+            db.set_setting(key, value)
+        await bot.assistant.apply_settings()
+        db.log("info", "web", f"AI-instellingen opgeslagen (AI {'aan' if values['ai_enabled'] else 'uit'})")
+        return RedirectResponse("/ai?saved=1", status_code=303)
+
+    @app.post("/ai/ask")
+    async def ai_ask(request: Request):
+        form = await request.form()
+        text = " ".join(str(form.get("text", "")).split())
+        if not text or len(text) > 500:
+            return flash(request, "Vraag is leeg of langer dan 500 tekens.", error=True, status=400)
+        if not api_key():
+            return flash(request, "GEMINI_API_KEY is niet ingesteld.", error=True, status=400)
+        result = await bot.assistant.answer("de beheerder", "__web__", text=text)
+        if result is None:
+            return flash(request, "Mislukt, zie het logboek.", error=True, status=502)
+        return flash(request, f"Johan: {result['answer'] or '(geen antwoord)'}")
+
+    @app.get("/ai/models")
+    async def ai_models(request: Request):
+        if not api_key():
+            return HTMLResponse('<p class="muted">Stel eerst GEMINI_API_KEY in.</p>')
+        try:
+            models = await asyncio.to_thread(gemini.list_models, api_key())
+        except gemini.LLMError as exc:
+            return render(request, "partials/flash.html", message=str(exc), error=True)
+        return render(request, "partials/models.html", models=models)
 
     return app

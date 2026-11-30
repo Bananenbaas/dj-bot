@@ -7,6 +7,16 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- AI "Hé Johan": lokaal wake word (Vosk, Nederlands klein model, gedownload met checksum) per
+  spreker. Daarna gaat het audiofragment naar Gemini (REST, JSON-schema: verstaan / echt aangesproken /
+  antwoord), en het antwoord wordt uitgesproken. Verder: "Hé Johan" → "Ja?" → vervolgvraag,
+  "Johan, stop" onderbreekt, gespreksgeheugen van 5 minuten, wachttijd per persoon, daglimiet,
+  optionele UID-lijst (anderen worden ook lokaal niet verwerkt) en het antwoord desgewenst in de chat.
+  Standaardmodel `gemini-flash-lite-latest` met een instelbaar reservemodel bij overbelasting,
+  quotum of time-out (12 s). Live gemeten: ~1,5 s per antwoord van Gemini.
+- GUI-pagina "AI": instellingen, status (sleutel, spraakmodel, verbruik vandaag, laatste fout), testvraag en de
+  lijst met beschikbare modellen voor je sleutel.
+- `DJBOT_LOG_LEVEL` (DEBUG toont wat het lokale spraakmodel verstaat).
 - `core`: web-GUI (FastAPI + HTMX) met login, een overzicht (status, wie er in het kanaal zit,
   "laat Johan iets zeggen", logboek), scripts aan/uit met automatisch gegenereerde
   instellingenformulieren, een geluidenbibliotheek (upload, afspelen, hernoemen, verwijderen)
@@ -30,6 +40,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 - `tools/bridge_probe.py` om de bridge te testen.
 
 ### Gewijzigd
+- `connector-ts`: de client logt bij stoppen of herstarten netjes uit (SIGTERM-afhandeling in de plugin,
+  en de client draait direct als hoofdproces). Daardoor is hij na een herstart binnen ~4 s terug in
+  plaats van na ruim een minuut ("maximum number of connections with the same identity").
 - `connector-ts`: de TeamSpeak-client zit niet meer in het image. Hij wordt bij de eerste
   start gedownload (sha256-gecontroleerd, atomisch geïnstalleerd), maar alleen met
   `TS3_ACCEPT_LICENSE=yes`.

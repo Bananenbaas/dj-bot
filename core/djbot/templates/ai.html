@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}AI{% endblock %}
+{% block content %}
+<h1>AI — "Hé Johan"</h1>
+{% if request.query_params.get("saved") %}<p class="notice ok" role="status">Opgeslagen.</p>{% endif %}
+{% if errors %}<p class="notice error" role="alert">Niet opgeslagen: controleer de gemarkeerde velden.</p>{% endif %}
+<section class="card">
+  <h2>Status</h2>
+  <dl class="kv">
+    <dt>Gemini-sleutel</dt><dd>{% if key_set %}<span class="pill ok">ingesteld</span>{% else %}<span class="pill bad">ontbreekt</span> — zet <code>GEMINI_API_KEY</code> in <code>.env</code> (gratis via Google AI Studio) en herstart{% endif %}</dd>
+    <dt>Wake word</dt><dd>{% if stt_ready %}<span class="pill ok">luistert lokaal</span>{% elif stt_error %}<span class="pill bad">fout</span> {{ stt_error }}{% elif values.ai_enabled and key_set %}<span class="pill warn">spraakmodel laden…</span>{% else %}<span class="pill warn">uit</span>{% endif %}</dd>
+    {% if last_error %}<dt>Laatste fout</dt><dd class="error">{{ (last_error[0] * 1000)|int|time }} — {{ last_error[1] }}</dd>{% endif %}
+    <dt>Vragen vandaag</dt><dd>{{ usage }} van {{ values.ai_daily_limit }}</dd>
+  </dl>
+  <p class="help">Johan luistert alleen lokaal naar het wake word. Pas daarna gaat dat ene audiofragment naar Google
+    (bij de gratis versie mag Google dat gebruiken om hun modellen te verbeteren). Audio wordt nergens opgeslagen.</p>
+</section>
+<form method="post" action="/ai" class="card stack">
+  <h2>Instellingen</h2>
+  <label class="check"><input type="checkbox" name="ai_enabled" {% if values.ai_enabled %}checked{% endif %}> Johan luistert naar het wake word</label>
+  <div class="field {% if errors.ai_model %}has-error{% endif %}">
+    <label for="ai_model">Model</label>
+    <input id="ai_model" name="ai_model" value="{{ values.ai_model }}" maxlength="80">
+    <p class="help">Bijv. <code>gemini-flash-lite-latest</code> (snel, ruim gratis) of <code>gemini-3.8-flash</code> (slimmer, vaker overbelast). <button type="button" class="inline-link" hx-get="/ai/models" hx-target="#models">Beschikbare modellen tonen</button>{% if errors.ai_model %} <span class="error">{{ errors.ai_model }}</span>{% endif %}</p>
+    <div id="models"></div>
+  </div>
+  <div class="field {% if errors.ai_fallback_model %}has-error{% endif %}">
+    <label for="ai_fallback_model">Reservemodel</label>
+    <input id="ai_fallback_model" name="ai_fallback_model" value="{{ values.ai_fallback_model }}" maxlength="80">
+    <p class="help">Wordt gebruikt als het model overbelast is, het quotum op is of niet op tijd antwoordt. Leeg = geen.</p>
+  </div>
+  <div class="field {% if errors.ai_persona %}has-error{% endif %}">
+    <label for="ai_persona">Persoonlijkheid</label>
+    <textarea id="ai_persona" name="ai_persona" rows="4" maxlength="2000">{{ values.ai_persona }}</textarea>
+    <p class="help">Wie Johan is en hoe hij praat. Leeg = standaard.</p>
+  </div>
+  <div class="field {% if errors.ai_wake_words %}has-error{% endif %}">
+    <label for="ai_wake_words">Wake words (één per regel)</label>
+    <textarea id="ai_wake_words" name="ai_wake_words" rows="2">{{ values.ai_wake_words|join("\n") }}</textarea>
+    <p class="help">Johan reageert als een van deze woorden in de eerste seconden van een zin valt, bijv. "Hé Johan, …".{% if errors.ai_wake_words %} <span class="error">{{ errors.ai_wake_words }}</span>{% endif %}</p>
+  </div>
+  <div class="field {% if errors.ai_ack %}has-error{% endif %}">
+    <label for="ai_ack">Reactie op alleen "Hé Johan"</label>
+    <input id="ai_ack" name="ai_ack" value="{{ values.ai_ack }}" maxlength="100">
+    <p class="help">Daarna heb je 8 seconden voor je vraag. Leeg = stil wachten.</p>
+  </div>
+  <div class="field {% if errors.ai_max_sentences %}has-error{% endif %}">
+    <label for="ai_max_sentences">Maximaal aantal zinnen per antwoord</label>
+    <input id="ai_max_sentences" name="ai_max_sentences" type="number" min="1" max="10" value="{{ values.ai_max_sentences }}">
+  </div>
+  <label class="check"><input type="checkbox" name="ai_chat_reply" {% if values.ai_chat_reply %}checked{% endif %}> Antwoord ook in de kanaalchat zetten</label>
+  <h2>Limieten</h2>
+  <div class="field {% if errors.ai_user_cooldown %}has-error{% endif %}">
+    <label for="ai_user_cooldown">Wachttijd per persoon (seconden)</label>
+    <input id="ai_user_cooldown" name="ai_user_cooldown" type="number" min="0" max="3600" value="{{ values.ai_user_cooldown }}">
+  </div>
+  <div class="field {% if errors.ai_daily_limit %}has-error{% endif %}">
+    <label for="ai_daily_limit">Maximaal aantal vragen per dag (alle gebruikers samen)</label>
+    <input id="ai_daily_limit" name="ai_daily_limit" type="number" min="0" max="100000" value="{{ values.ai_daily_limit }}">
+    <p class="help">Houdt je binnen de gratis limiet van Gemini; die zie je in Google AI Studio.</p>
+  </div>
+  <div class="field {% if errors.ai_allowed_uids %}has-error{% endif %}">
+    <label for="ai_allowed_uids">Alleen deze UID's (één per regel, leeg = iedereen)</label>
+    <textarea id="ai_allowed_uids" name="ai_allowed_uids" rows="3">{{ values.ai_allowed_uids|join("\n") }}</textarea>
+  </div>
+  <div><button class="primary">Opslaan</button></div>
+</form>
+<section class="card">
+  <h2>Testvraag</h2>
+  <p class="help">Stelt een getypte vraag aan het model; Johan spreekt het antwoord uit in zijn kanaal. Telt mee voor de daglimiet.</p>
+  <form hx-post="/ai/ask" hx-target="#flash" class="row wrap">
+    <label for="ask-text" class="sr-only">Vraag</label>
+    <input id="ask-text" name="text" placeholder="Hoeveel spelers kunnen er in een DayZ-server?" maxlength="500" required>
+    <button><svg class="icon"><use href="#i-mic"/></svg> Vragen</button>
+  </form>
+</section>
+{% endblock %}

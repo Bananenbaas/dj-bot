@@ -4,8 +4,8 @@ Een TeamSpeak-bot met AI, opvolger van SinusBot. Hij verwelkomt mensen met een e
 vult stille momenten op met berichten en geluiden, en straks luistert hij naar **"Hé Johan"**:
 je stelt een vraag en de bot antwoordt gesproken in het kanaal.
 
-> Status: **fase 1**. De connector (TeamSpeak 6/3) en de core met web-GUI, scripts, geluiden
-> en lokale TTS werken. De AI-functie ("Hé Johan" → Gemini) volgt in fase 2.
+> Status: connector (TeamSpeak 6/3), web-GUI, scripts, geluiden, lokale TTS en "Hé Johan"
+> (lokaal wake word → Gemini → gesproken antwoord) werken.
 
 ## Onderdelen
 
@@ -60,6 +60,30 @@ Verschillen met SinusBot:
 - *Willekeurige berichten* en *Willekeurige geluiden* hebben een nieuwe optie: "alleen als er
   iemand in het kanaal is". Na de import staat die uit, net als bij SinusBot.
 
+## AI: "Hé Johan"
+
+1. Maak een gratis API-sleutel in [Google AI Studio](https://aistudio.google.com), in een project
+   **zonder billing** (anders geldt de gratis tier niet, en is het tegoed op dan krijg je HTTP 402).
+   Zet de sleutel als `GEMINI_API_KEY` in `.env` en herstart de core.
+2. Zet in de GUI onder **AI** het vinkje "Johan luistert" aan. Kies daar ook het model, de
+   persoonlijkheid, de wake words en de limieten.
+   Standaard wordt `gemini-flash-lite-latest` gebruikt (snel, ruim gratis), met
+   `gemini-3.5-flash-lite` als reserve bij overbelasting of time-outs.
+3. Zeg in het kanaal van de bot: "Hé Johan, hoe laat is het?" Johan antwoordt met de ingestelde
+   stem. Zeg je alleen "Hé Johan", dan zegt hij "Ja?" en wacht hij 8 seconden op je vraag.
+   "Johan, stop" onderbreekt hem.
+
+Privacy:
+
+- Johan luistert lokaal mee. Een klein Nederlands spraakmodel (Vosk) zoekt in de eerste
+  seconden van elke zin naar het wake word.
+- Alleen een zin met het wake word gaat als audiofragment naar Google. Bij de gratis versie mag
+  Google die gebruiken om hun modellen te verbeteren.
+- Audio wordt nergens opgeslagen. Het logboek bevat wel de vraag en het antwoord in tekst.
+- Met een UID-lijst onder **AI** worden alleen die mensen verwerkt; anderen worden ook lokaal
+  overgeslagen.
+- Vertel de mensen op je server dat de bot meeluistert.
+
 ## Configuratie (env)
 
 | Variabele | Standaard | Betekenis |
@@ -74,7 +98,9 @@ Verschillen met SinusBot:
 | `ADMIN_PASSWORD` | — | Wachtwoord van de web-GUI; leeg = GUI uit |
 | `WEB_BIND` | `8080` | Hostpoort van de GUI |
 | `WEB_SECURE_COOKIE` | `false` | `true` achter HTTPS |
+| `GEMINI_API_KEY` | — | Sleutel voor "Hé Johan"; leeg = AI uit |
 | `TZ` | `Europe/Amsterdam` | Tijdzone voor o.a. het afsluitbericht |
+| `DJBOT_LOG_LEVEL` | `INFO` | `DEBUG` toont o.a. wat het lokale spraakmodel verstaat |
 | `TS_RECONNECT_TIMEOUT` | `60` | Seconden zonder verbinding voordat de client herstart |
 | `TS3_LICENSE_VERSION` | `5` | Geaccepteerde licentieversie van de TS-client |
 

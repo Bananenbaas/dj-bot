@@ -11,6 +11,8 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <pthread.h>
+#include <semaphore.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -608,6 +610,49 @@ static void* watchdog_thread(void* arg)
     return NULL;
 }
 
+/* ---------- netjes afsluiten ---------- */
+
+/* Bij een harde kill blijft de sessie op de server hangen tot de time-out, en weigert de
+ * server een nieuwe verbinding met dezelfde identiteit ("maximum number of connections").
+ * Daarom bij SIGTERM/SIGINT eerst netjes uitloggen. sem_post is async-signal-safe. */
+static sem_t shutdown_sem;
+
+static void on_signal(int sig)
+{
+    (void)sig;
+    sem_post(&shutdown_sem);
+}
+
+static void* shutdown_thread(void* arg)
+{
+    (void)arg;
+    while (sem_wait(&shutdown_sem) != 0 && errno == EINTR) {
+    }
+    uint64 sch = atomic_load(&active_sch);
+    if (sch) {
+        ts3.stopConnection(sch, "dj-bot stopt");
+        usleep(500 * 1000);
+    }
+    fprintf(stderr, "[djbot-bridge] stopped\n");
+    _exit(0);
+    return NULL;
+}
+
+static void install_shutdown_handler(void)
+{
+    sem_init(&shutdown_sem, 0, 0);
+    pthread_t t;
+    pthread_create(&t, NULL, shutdown_thread, NULL);
+    pthread_detach(t);
+    struct sigaction sa = {0};
+    sa.sa_handler = on_signal;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+}
+
+/* ---------- verplichte plugin-exports ---------- */
+
 EXPORT const char* ts3plugin_name(void) { return "dj-bot bridge"; }
 EXPORT const char* ts3plugin_version(void) { return "0.1.0"; }
 EXPORT int         ts3plugin_apiVersion(void) { return PLUGIN_API_VERSION; }
@@ -659,6 +704,7 @@ EXPORT int ts3plugin_init(void)
     pthread_create(&pump_tid, NULL, audio_pump, NULL);
     pthread_create(&wd, NULL, watchdog_thread, NULL);
     pthread_detach(wd);
+    install_shutdown_handler();
     /* De client verbindt zelf via de ts3server://-URL uit de entrypoint. */
     atomic_store(&disconnected_since, (long)time(NULL));
     logf_(LogLevel_INFO, "bridge listening on port %d", bridge_port);

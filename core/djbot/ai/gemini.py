@@ -1,0 +1,87 @@
+"""Minimale REST-client voor de Gemini API (geen SDK nodig)."""
+import base64
+import json
+import os
+import urllib.error
+import urllib.request
+
+API_BASE = os.environ.get("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta")
+
+RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "heard": {"type": "STRING", "description": "Letterlijke transcriptie van wat de spreker vroeg, zonder wekwoord."},
+        "addressed": {"type": "BOOLEAN", "description": "Of de spreker Johan echt iets vraagt of zegt."},
+        "answer": {"type": "STRING", "description": "Wat Johan hardop terugzegt; leeg als addressed false is."},
+    },
+    "required": ["heard", "addressed", "answer"],
+}
+
+
+class LLMError(Exception):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def _request(method: str, path: str, key: str, body: dict | None = None, timeout: float = 45) -> dict:
+    req = urllib.request.Request(
+        f"{API_BASE}/{path}",
+        data=json.dumps(body).encode() if body is not None else None,
+        method=method,
+        headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read(10 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            detail = json.loads(exc.read(65536)).get("error", {}).get("message", "")
+        except Exception:
+            pass
+        raise LLMError(f"Gemini HTTP {exc.code}: {detail[:200]}", exc.code) from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise LLMError(f"Gemini onbereikbaar: {exc}") from exc
+
+
+def list_models(key: str) -> list[str]:
+    data = _request("GET", "models?pageSize=200", key, timeout=15)
+    out = []
+    for m in data.get("models", []):
+        if "generateContent" in m.get("supportedGenerationMethods", []):
+            out.append(m.get("name", "").removeprefix("models/"))
+    return sorted(out)
+
+
+def retryable(exc: LLMError) -> bool:
+    """Fouten waarbij een ander model wel kan werken: overbelast, quotum, time-out."""
+    return exc.status is None or exc.status == 429 or exc.status >= 500
+
+
+def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: bytes | None,
+        timeout: float = 12) -> dict:
+    """Blokkerend. Geeft {'heard', 'addressed', 'answer'}."""
+    parts: list[dict] = [{"text": text}]
+    if wav is not None:
+        parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode()}})
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [*history, {"role": "user", "parts": parts}],
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": RESPONSE_SCHEMA},
+    }
+    data = _request("POST", f"models/{model}:generateContent", key, body, timeout=timeout)
+    candidates = data.get("candidates") or []
+    if not candidates:
+        reason = (data.get("promptFeedback") or {}).get("blockReason", "geen antwoord")
+        raise LLMError(f"Gemini gaf geen antwoord ({reason})")
+    raw = "".join(p.get("text", "") for p in (candidates[0].get("content") or {}).get("parts", []) if not p.get("thought"))
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise LLMError("Gemini gaf geen geldige JSON") from exc
+    return {
+        "heard": str(result.get("heard", "")).strip(),
+        "addressed": bool(result.get("addressed", False)),
+        "answer": str(result.get("answer", "")).strip(),
+    }

@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass, field
 
 from . import audio
+from .ai.assistant import Assistant
 from .bridge import Bridge
 from .config import Config
 from .db import Database
@@ -58,12 +59,13 @@ class Bot:
         self.cfg = cfg
         self.db = db
         self.state = State()
-        self.bridge = Bridge(cfg.bridge_host, cfg.bridge_port, cfg.bridge_token, self._on_event)
+        self.bridge = Bridge(cfg.bridge_host, cfg.bridge_port, cfg.bridge_token, self._on_event, self._on_voice)
         self.player = audio.Player(self.bridge)
         self.tts = TTS(cfg.data_dir)
         self.sounds_dir = cfg.data_dir / "sounds"
         self.sounds_dir.mkdir(parents=True, exist_ok=True)
         self.scripts: dict[str, Script] = {}
+        self.assistant = Assistant(self)
         self._tasks: list[asyncio.Task] = []
         self._handlers: set[asyncio.Task] = set()
 
@@ -92,6 +94,8 @@ class Bot:
             asyncio.create_task(self.bridge.run()),
             asyncio.create_task(self.player.run()),
             asyncio.create_task(self._maintenance()),
+            # Kan het spraakmodel downloaden; niet op wachten bij het opstarten.
+            asyncio.create_task(self.assistant.start()),
         ]
         for script_id in REGISTRY:
             enabled, _ = self.db.get_script(script_id)
@@ -182,10 +186,15 @@ class Bot:
             self.state.channels = {int(c["id"]): c.get("name", "") for c in ev.get("list", [])}
         elif kind == "move":
             await self._on_move(ev)
+        elif kind == "talk":
+            self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
         elif kind == "text":
             self._dispatch("on_text", ev)
         elif kind == "error":
             log.warning("connector error: %s", ev)
+
+    async def _on_voice(self, clid: int, pcm: bytes) -> None:
+        self.assistant.listener.on_voice(clid, pcm)
 
     async def _on_move(self, ev: dict) -> None:
         info = ev.get("client") or {}
@@ -200,6 +209,7 @@ class Bot:
         )
         if to_ch == 0:
             self.state.clients.pop(clid, None)
+            self.assistant.listener.forget(clid)
         else:
             self.state.clients[clid] = client
         if clid == self.state.me:

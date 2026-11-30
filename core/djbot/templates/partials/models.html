@@ -1,0 +1,4 @@
+{% if models %}
+<p class="help">Modellen die je sleutel kan gebruiken (kopieer de naam naar "Model"):</p>
+<ul class="plain models">{% for m in models %}<li><code>{{ m }}</code></li>{% endfor %}</ul>
+{% else %}<p class="muted">Geen modellen gevonden.</p>{% endif %}
