@@ -201,6 +201,10 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   HMAC-sessiecookie (sleutel in `/data/session.key`), CSRF via Origin-check + SameSite=Strict,
   rate limit op de login.
 
+- **Welkom na het terugzetten uit AFK** is een instelling (`afk_return`, standaard uit), geen vast gedrag:
+  `Bot.move_client` onthoudt wie Johan zelf verplaatste (`moved_by_bot`, 10 s), Welkom slaat die over. Kan
+  zonder 'mover' uit de connector.
+
 ## Volgende stappen
 
 - Andere LLM-providers (Claude/OpenAI/Ollama) hebben eerst tekst nodig: volledige transcriptie

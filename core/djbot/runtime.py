@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from dataclasses import dataclass, field
 
 from . import audio
@@ -69,6 +70,7 @@ class Bot:
         self.assistant = Assistant(self)
         self._tasks: list[asyncio.Task] = []
         self._handlers: set[asyncio.Task] = set()
+        self._moved_by_me: dict[int, float] = {}  # clid -> tijdstip waarop Johan die client verplaatste
 
     # --- instellingen ---
 
@@ -354,7 +356,12 @@ class Bot:
             self.state.channels[channel] = value
 
     async def move_client(self, clid: int, channel: int, password: str = "") -> None:
+        self._moved_by_me[clid] = time.monotonic()
         await self.bridge.command("moveclient", clid, channel, password)
+
+    def moved_by_bot(self, clid: int, within: float = 10.0) -> bool:
+        """Of Johan deze client zojuist zelf verplaatste (bijv. de AFK-verhuizer)."""
+        return time.monotonic() - self._moved_by_me.get(clid, 0.0) < within
 
     async def chat_client(self, clid: int, text: str) -> None:
         await self.bridge.command("privmsg", clid, text)

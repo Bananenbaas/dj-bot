@@ -36,6 +36,7 @@ class WelcomeTTS(Script):
         Field("type", "Hoe begroeten", "select", default="tts",
               options=[("tts", "Uitspreken (TTS)"), ("chat", "Privébericht"), ("poke", "Poke")]),
         Field("trigger", "Ook begroeten als iemand naar het kanaal van de bot gaat", "bool", default=True),
+        Field("afk_return", "Ook begroeten als de AFK-verhuizer iemand terugzet", "bool", default=False),
         Field("join_sound", "Binnenkomgeluid afspelen (per persoon in te stellen bij Mensen)", "bool", default=True),
     ]
 
@@ -55,6 +56,8 @@ class WelcomeTTS(Script):
         joined = from_channel == 0
         into_bot_channel = self.s["trigger"] and to_channel == self.bot.state.channel
         if not (joined or into_bot_channel):
+            return
+        if not joined and not self.s["afk_return"] and self.bot.moved_by_bot(client.clid):
             return
         if self.s["join_sound"] and self.s["type"] == "tts":
             person = self.bot.db.get_person(client.uid)
@@ -224,6 +227,19 @@ class AfkMover(Script):
               default=0, min=0, max=3600),
         Field("return", "Bij terugkomst terug naar het vorige kanaal", "bool", default=True),
         Field("exclude", "Nooit verplaatsen: UID's (één per regel)", "lines"),
+        Field("announce_away", "Johan zegt bij naar AFK", default="%n is even weg",
+              help="%n wordt de (uitspraak)naam. Leeg = niets zeggen."),
+        Field("announce_back", "Johan zegt bij terugkomst", default="%n is er weer",
+              help="Zet bij Welkom 'Ook begroeten als de AFK-verhuizer iemand terugzet' uit, anders zegt hij twee dingen."),
+        Field("announce_uids", "Eigen teksten per persoon", "table",
+              help="Gaat voor de teksten hierboven. Een lege tekst bij een UID = voor die persoon niets zeggen.",
+              columns=[
+                  Field("uid", "UID"),
+                  Field("away", "Bij naar AFK", placeholder="%n is koffie halen"),
+                  Field("back", "Bij terugkomst", placeholder="%n is terug van de koffie"),
+              ]),
+        Field("announce_own_channel", "Alleen aankondigen als het om iemand in Johans kanaal gaat", "bool",
+              default=True),
     ]
     STORE = "afk_previous"  # uid -> vorig kanaal; overleeft een herstart
 
@@ -248,13 +264,27 @@ class AfkMover(Script):
         return bool(target) and client.clid != self.bot.state.me and client.uid not in self.s["exclude"] \
             and client.channel != target
 
+    def _announcement(self, client, key: str) -> str:
+        row = next((r for r in self.s["announce_uids"] if r.get("uid") == client.uid), None)
+        text = (row.get(key) or "") if row else self.s[f"announce_{key}"]
+        return (text or "").replace("%n", self.bot.spoken_name(client)).strip()
+
+    def _announce(self, client, key: str, channel: int) -> None:
+        if self.s["announce_own_channel"] and channel != self.bot.state.channel:
+            return
+        text = self._announcement(client, key)
+        if text:
+            self.spawn(self.bot.say(text, source=self.id))
+
     async def _move_to_afk(self, client) -> None:
         current = self.bot.state.clients.get(client.clid)
         if current is None or not current.away or not self._eligible(current):
             return
+        was_in = current.channel
         self._set_prev(current.uid, current.channel)
         self.info(f"{current.nick} is AFK en wordt naar het AFK-kanaal verplaatst")
         await self.bot.move_client(current.clid, self.s["channel"], self.s["password"] or "")
+        self._announce(current, "away", was_in)
 
     async def _delayed(self, client) -> None:
         await asyncio.sleep(int(self.s["delay"] or 0))
@@ -284,6 +314,7 @@ class AfkMover(Script):
         if self.s["return"] and previous and client.channel == self.s["channel"]:
             self.info(f"{client.nick} is terug en wordt naar het vorige kanaal verplaatst")
             await self.bot.move_client(client.clid, previous, "")
+            self._announce(client, "back", previous)
 
     async def on_move(self, client, from_channel, to_channel):
         # Zelf weggegaan uit het AFK-kanaal, of van de server: niets meer terugzetten.

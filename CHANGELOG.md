@@ -26,6 +26,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- AFK-verhuizer: Johan zegt wat er gebeurt, zodat iedereen het hoort zonder op TeamSpeak te kijken
+  ("%n is even weg" / "%n is er weer", aan te passen), met eigen teksten per UID (lege tekst = niets zeggen).
+  Standaard alleen voor mensen in Johans kanaal (instelbaar).
+- Welkom: schakelaar "Ook begroeten als de AFK-verhuizer iemand terugzet" (standaard uit).
 - Icoon voor de Unraid-templates (`deploy/unraid/icons/`), ook voor de connector.
 - AI-instelling **Pauze voordat Johan antwoordt** (gespreksmodus, 300–3000 ms, standaard 800).
 - Script **Twitch**: controleert elke paar minuten (Helix-API, app-token met automatische vernieuwing) of
