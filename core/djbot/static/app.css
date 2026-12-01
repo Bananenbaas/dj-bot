@@ -144,3 +144,17 @@ table.people td { vertical-align: middle; }
 table.people input, table.people select { min-width: 9rem; }
 .dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--border); margin-right: 0.4rem; }
 .dot.on { background: var(--ok); }
+
+/* statistieken */
+.button[aria-current="page"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+svg.bars { width: 100%; height: 10rem; display: block; }
+svg.bars rect { fill: var(--accent); }
+svg.bars rect:hover { fill: var(--ok); }
+.scroll { overflow-x: auto; }
+.periods { margin-bottom: 1.25rem; }
+/* brede cijfertabel: ook op mobiel een tabel, horizontaal scrollen */
+@media (max-width: 560px) {
+  table.list.wide thead { display: table-header-group; }
+  table.list.wide tr { display: table-row; padding: 0; }
+  table.list.wide td { display: table-cell; border-bottom: 1px solid var(--border); padding: 0.4rem 0.5rem; white-space: nowrap; }
+}

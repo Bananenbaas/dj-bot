@@ -7,18 +7,19 @@ import hmac
 import secrets
 import time
 from collections import defaultdict, deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import re
 
+from . import backup
 from . import sounds as sound_store
 from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
@@ -79,8 +80,13 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         s = round(ms / 1000)
         return f"{s // 60}:{s % 60:02d}"
 
+    def fmt_hours(seconds: int) -> str:
+        h, m = divmod(round((seconds or 0) / 60), 60)
+        return f"{h} u {m:02d} m" if h else f"{m} m"
+
     templates.env.filters["time"] = fmt_time
     templates.env.filters["duration"] = fmt_duration
+    templates.env.filters["hours"] = fmt_hours
 
     def authed(request: Request) -> bool:
         raw = request.cookies.get(SESSION_COOKIE, "")
@@ -232,6 +238,9 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         valid_sounds = {row["id"] for row in db.list_sounds()}
         try:
             settings = parse_form(cls.fields, form, valid_sounds)
+            problems = cls.validate(settings)
+            if problems:
+                raise ValidationError(problems)
         except ValidationError as exc:
             enabled, _ = db.get_script(script_id)
             return render(request, "script.html", status=400, nav="scripts", enabled=enabled, errors=exc.errors,
@@ -302,7 +311,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         return {
             "values": {k: bot.setting(k) for k in ("tts_provider", "tts_voice", "tts_lang", "tts_volume",
                                                    "sound_volume", "nickname", "home_channel", "home_password",
-                                                   "home_mode")},
+                                                   "home_mode", "backup_enabled", "backup_keep")},
+            "backups": backup.listing(cfg.data_dir),
             "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
             "home_modes": HOME_MODES,
             "providers": bot.tts.providers,
@@ -346,12 +356,17 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         home_password = str(form.get("home_password", ""))
         if len(home_password) > 100:
             errors["home_password"] = "te lang"
+        raw_keep = str(form.get("backup_keep", "")).strip()
+        if not raw_keep.isdigit() or not 1 <= int(raw_keep) <= 90:
+            errors["backup_keep"] = "tussen 1 en 90"
         if errors:
             return render(request, "settings.html", status=400, errors=errors, **settings_ctx())
         home_changed = home != bot.setting("home_channel")
         db.set_setting("home_channel", home)
         db.set_setting("home_password", home_password)
         db.set_setting("home_mode", home_mode)
+        db.set_setting("backup_enabled", form.get("backup_enabled") == "on")
+        db.set_setting("backup_keep", int(raw_keep))
         if home_changed:
             await bot.go_home()
         db.set_setting("tts_provider", provider)
@@ -380,6 +395,56 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         if not await bot.say(text, source="web"):
             return flash(request, "TTS mislukt, zie het logboek.", error=True, status=502)
         return flash(request, "Testzin wordt uitgesproken.")
+
+    # --- back-ups ---
+
+    @app.post("/backups/make")
+    async def backup_make(request: Request):
+        name = await bot.make_backup("handmatig")
+        if name is None:
+            return flash(request, "Back-up mislukt, zie het logboek.", error=True, status=500)
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    @app.get("/backups/{name}")
+    async def backup_download(name: str):
+        path = backup.resolve(cfg.data_dir, name)
+        if path is None:
+            return Response(status_code=404)
+        return FileResponse(path, media_type="application/vnd.sqlite3", filename=name)
+
+    @app.post("/backups/{name}/restore")
+    async def backup_restore(request: Request, name: str):
+        error = await bot.restore_backup(name)
+        if error:
+            return flash(request, f"Niet teruggezet: {error}.", error=True, status=400)
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    # --- statistieken ---
+
+    @app.get("/stats")
+    async def stats_page(request: Request, days: int = 30):
+        days = days if days in (7, 30, 90, 365) else 30
+        today = datetime.now(tz).date()
+        since = (today - timedelta(days=days - 1)).isoformat()
+        people = db.query(
+            "SELECT s.uid, COALESCE(p.nick, s.uid) AS nick, SUM(s.seconds) AS seconds, SUM(s.afk_seconds) AS afk, "
+            "COUNT(*) AS days_seen FROM stats_presence s LEFT JOIN people p ON p.uid = s.uid "
+            "WHERE s.day >= ? GROUP BY s.uid ORDER BY seconds DESC LIMIT 100", (since,))
+        events: dict[str, dict[str, int]] = defaultdict(dict)
+        for r in db.query("SELECT uid, kind, SUM(count) AS n FROM stats_events WHERE day >= ? GROUP BY uid, kind",
+                          (since,)):
+            events[r["uid"]][r["kind"]] = r["n"]
+        per_day = {r["day"]: r for r in db.query(
+            "SELECT day, COUNT(*) AS people, SUM(seconds) AS seconds FROM stats_presence WHERE day >= ? "
+            "GROUP BY day", (since,))}
+        bars = []
+        for i in range(days):
+            d = (today - timedelta(days=days - 1 - i)).isoformat()
+            r = per_day.get(d)
+            bars.append({"day": d, "hours": (r["seconds"] if r else 0) / 3600, "people": r["people"] if r else 0})
+        peak = max((b["hours"] for b in bars), default=0) or 1
+        return render(request, "stats.html", people=people, events=events, bars=bars, peak=peak, days=days,
+                      enabled="stats" in bot.scripts)
 
     # --- mensen ---
 

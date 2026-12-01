@@ -48,6 +48,29 @@ CREATE TABLE IF NOT EXISTS memories (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS memories_uid ON memories (uid);
+CREATE TABLE IF NOT EXISTS timers (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid        TEXT NOT NULL,
+    nick       TEXT NOT NULL,
+    due        INTEGER NOT NULL,
+    text       TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS timers_due ON timers (due);
+CREATE TABLE IF NOT EXISTS stats_presence (
+    day         TEXT NOT NULL,
+    uid         TEXT NOT NULL,
+    seconds     INTEGER NOT NULL DEFAULT 0,
+    afk_seconds INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, uid)
+);
+CREATE TABLE IF NOT EXISTS stats_events (
+    day   TEXT NOT NULL,
+    uid   TEXT NOT NULL,
+    kind  TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, uid, kind)
+);
 """
 
 MAX_MEMORIES_PER_PERSON = 20
@@ -76,6 +99,31 @@ class Database:
     def query(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
         with self._lock:
             return self._conn.execute(sql, params).fetchall()
+
+    # --- back-up ---
+
+    def backup_to(self, path: Path) -> None:
+        """Consistente kopie via de SQLite-backup-API (ook met WAL en tijdens schrijven)."""
+        target = sqlite3.connect(path)
+        try:
+            with self._lock:
+                self._conn.backup(target)
+            # De kopie erft WAL-modus; zonder dit laat elke lezer -wal/-shm-bestanden achter.
+            target.execute("PRAGMA journal_mode=DELETE")
+        finally:
+            target.close()
+
+    def restore_from(self, path: Path) -> None:
+        """Zet de inhoud van een back-up terug in de lopende database."""
+        source = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
+        try:
+            if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("back-up is beschadigd")
+            with self._lock:
+                source.backup(self._conn)
+                self._conn.executescript(SCHEMA)  # een oudere back-up mist misschien nieuwe tabellen
+        finally:
+            source.close()
 
     # --- settings ---
 

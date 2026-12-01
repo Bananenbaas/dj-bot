@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Statistieken{% endblock %}
+{% block content %}
+<h1>Statistieken</h1>
+{% if not enabled %}<p class="notice error" role="status">Het script Statistieken staat uit: er wordt niets bijgehouden. Zet het aan bij <a href="/scripts/stats">Scripts</a>.</p>{% endif %}
+<nav class="row wrap periods" aria-label="Periode">
+  {% for d, label in [(7, "7 dagen"), (30, "30 dagen"), (90, "90 dagen"), (365, "Jaar")] %}
+  <a class="button" href="/stats?days={{ d }}" {% if d == days %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<section class="card">
+  <h2>Uren online per dag</h2>
+  {% set w = 100 / (bars|length) %}
+  <svg class="bars" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Uren online per dag, alle mensen samen">
+    {% for b in bars %}
+    {% set h = (b.hours / peak * 38) %}
+    <rect x="{{ '%.3f'|format(loop.index0 * w + w * 0.1) }}" y="{{ '%.3f'|format(40 - h) }}" width="{{ '%.3f'|format(w * 0.8) }}" height="{{ '%.3f'|format(h) }}"><title>{{ b.day }}: {{ '%.1f'|format(b.hours) }} uur, {{ b.people }} {{ "persoon" if b.people == 1 else "personen" }}</title></rect>
+    {% endfor %}
+  </svg>
+  <p class="help">{{ bars[0].day }} tot {{ bars[-1].day }} · hoogste dag {{ '%.1f'|format(peak) }} uur. Beweeg over een staaf voor details.</p>
+</section>
+<section class="card">
+  <h2>Per persoon</h2>
+  {% if people %}
+  <div class="scroll">
+  <table class="list wide">
+    <thead><tr>
+      <th scope="col">Naam</th><th scope="col">Online</th><th scope="col">Waarvan AFK</th><th scope="col">Dagen</th>
+      <th scope="col">Binnengekomen</th><th scope="col">AFK gegaan</th><th scope="col">"Hé Johan"</th><th scope="col">AI-vragen</th>
+    </tr></thead>
+    <tbody>
+    {% for p in people %}{% set ev = events.get(p.uid, {}) %}
+      <tr>
+        <td><a href="/people/view?uid={{ p.uid|urlencode }}">{{ p.nick }}</a></td>
+        <td>{{ p.seconds|hours }}</td><td>{{ p.afk|hours }}</td><td>{{ p.days_seen }}</td>
+        <td>{{ ev.get("join", 0) }}</td><td>{{ ev.get("afk", 0) }}</td><td>{{ ev.get("wake", 0) }}</td><td>{{ ev.get("ai", 0) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">Nog geen gegevens in deze periode.</p>{% endif %}
+</section>
+{% endblock %}

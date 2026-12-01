@@ -61,8 +61,40 @@
     <label for="sound_volume">Geluiden (0-100)</label>
     <input id="sound_volume" name="sound_volume" type="number" min="0" max="100" value="{{ values.sound_volume }}" required>
   </div>
+  <h2>Back-up</h2>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="backup_enabled" {% if values.backup_enabled %}checked{% endif %}> Elke dag automatisch een back-up van de database</label>
+    <p class="help">Instellingen, scripts, mensen, herinneringen, timers en statistieken. Geluidsbestanden zitten er niet in (die staan in <code>/data/sounds</code>).</p>
+  </div>
+  <div class="field {% if errors.backup_keep %}has-error{% endif %}">
+    <label for="backup_keep">Aantal automatische back-ups bewaren</label>
+    <input id="backup_keep" name="backup_keep" type="number" min="1" max="90" value="{{ values.backup_keep }}" required>
+    {% if errors.backup_keep %}<p class="help error">{{ errors.backup_keep }}</p>{% endif %}
+  </div>
   <div><button class="primary">Opslaan</button></div>
 </form>
+<section class="card">
+  <h2>Back-ups</h2>
+  <p class="help">Staan in <code>/data/backups</code>. Terugzetten maakt eerst een kopie van de huidige stand ("voor-terugzetten"), zodat je het altijd ongedaan kunt maken.</p>
+  {% if backups %}
+  <table class="list">
+    <thead><tr><th scope="col">Back-up</th><th scope="col">Grootte</th><th scope="col"><span class="sr-only">Acties</span></th></tr></thead>
+    <tbody>
+    {% for b in backups %}
+      <tr>
+        <td>{{ b.mtime|time }}{% if not b.auto %} <span class="muted">· {{ b.name[22:-7] }}</span>{% endif %}<br><code class="muted">{{ b.name }}</code></td>
+        <td>{{ (b.size / 1024)|round|int }} kB</td>
+        <td><div class="row wrap">
+          <a class="button" href="/backups/{{ b.name }}" download>Downloaden</a>
+          <button hx-post="/backups/{{ b.name }}/restore" hx-target="#flash" hx-confirm="De database terugzetten naar {{ b.mtime|time }}? Alles wat daarna is veranderd, gaat verloren (er wordt eerst een kopie gemaakt).">Terugzetten</button>
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">Nog geen back-ups.</p>{% endif %}
+  <button hx-post="/backups/make" hx-target="#flash"><svg class="icon"><use href="#i-plus"/></svg> Nu een back-up maken</button>
+</section>
 <section class="card">
   <h2>Bot verplaatsen</h2>
   <p class="help">Stuurt de bot nu naar het opgeslagen standaardkanaal.</p>

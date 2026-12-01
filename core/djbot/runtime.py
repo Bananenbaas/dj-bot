@@ -7,19 +7,18 @@ import logging
 import time
 from dataclasses import dataclass, field
 
-from . import audio
+from . import audio, backup
 from .ai.assistant import Assistant
 from .bridge import Bridge
 from .config import Config
 from .db import Database
 from .scripts import REGISTRY, Script
-from .scripts.builtin import BBCODE_RE
+from .scripts.base import BBCODE_RE, TEXT_PRIVATE
 from .tts import TTS
 from .tts.piper import DEFAULT_VOICE
 
 log = logging.getLogger("djbot.runtime")
 
-TEXT_PRIVATE = 1  # TextMessageTarget_CLIENT
 
 DEFAULT_SETTINGS = {
     "tts_provider": "piper",
@@ -31,6 +30,8 @@ DEFAULT_SETTINGS = {
     "home_channel": None,
     "home_password": "",
     "home_mode": "when_alone",
+    "backup_enabled": True,
+    "backup_keep": 7,
 }
 
 HOME_MODES = [
@@ -73,6 +74,7 @@ class Bot:
         self.assistant = Assistant(self)
         self._tasks: list[asyncio.Task] = []
         self._handlers: set[asyncio.Task] = set()
+        self._command_last: dict[str, float] = {}  # uid -> laatste !-commando (scripts buiten Chatcommando's)
         self._moved_by_me: dict[int, float] = {}  # clid -> tijdstip waarop Johan die client verplaatste
 
     # --- instellingen ---
@@ -115,9 +117,59 @@ class Bot:
             task.cancel()
 
     async def _maintenance(self) -> None:
+        last_cleanup = time.monotonic()
+        await asyncio.sleep(60)
         while True:
-            await asyncio.sleep(3600)
-            self.db.cleanup_log()
+            try:
+                if time.monotonic() - last_cleanup >= 3600:
+                    last_cleanup = time.monotonic()
+                    self.db.cleanup_log()
+                if self.setting("backup_enabled") and await asyncio.to_thread(backup.due, self.cfg.data_dir):
+                    await self.make_backup()
+            except Exception as exc:  # één fout mag het onderhoud niet voorgoed stoppen
+                log.exception("maintenance failed")
+                self.db.log("error", "bot", f"onderhoud mislukt: {exc!r}")
+            await asyncio.sleep(600)
+
+    def _prune_backups(self) -> None:
+        backup.prune(self.cfg.data_dir, int(self.setting("backup_keep") or 7))
+
+    async def make_backup(self, label: str = "", prune: bool = True) -> str | None:
+        """Geeft de bestandsnaam, of None bij een fout (staat dan in het logboek)."""
+        try:
+            path = await asyncio.to_thread(backup.make, self.db, self.cfg.data_dir, self.cfg.timezone, label)
+            if prune:
+                await asyncio.to_thread(self._prune_backups)
+        except Exception as exc:
+            log.exception("backup failed")
+            self.db.log("error", "backup", f"back-up mislukt: {exc!r}")
+            return None
+        self.db.log("info", "backup", f"back-up gemaakt: {path.name}")
+        return path.name
+
+    async def restore_backup(self, name: str) -> str | None:
+        """Zet een back-up terug (eerst een veiligheidskopie van nu). Geeft een foutmelding of None."""
+        path = backup.resolve(self.cfg.data_dir, name)
+        if path is None:
+            return "back-up niet gevonden"
+        # Niet opruimen vóór het terugzetten: dat kon juist de gekozen back-up weggooien.
+        if await self.make_backup("voor-terugzetten", prune=False) is None:
+            return "veiligheidskopie mislukt, niets teruggezet"
+        try:
+            await asyncio.to_thread(self.db.restore_from, path)
+        except Exception as exc:
+            log.exception("restore failed")
+            self.db.log("error", "backup", f"terugzetten mislukt: {exc!r}")
+            return f"terugzetten mislukt: {exc}"
+        self.db.log("warning", "backup", f"back-up teruggezet: {name}")
+        await asyncio.to_thread(self._prune_backups)
+        for script_id in REGISTRY:
+            await self.reload_script(script_id)
+        await self.assistant.apply_settings()
+        nick = self.setting("nickname")
+        await self.bridge.command("nick", nick or self.cfg.bot_nickname)
+        await self.go_home()
+        return None
 
     async def start_script(self, script_id: str) -> None:
         await self.stop_script(script_id)
@@ -218,6 +270,8 @@ class Bot:
                 cached.nick = info.get("nick") or cached.nick
                 if was_away != cached.away and cached.clid != self.state.me:
                     self.db.log("info", "ts", f"{cached.nick} is {'AFK' if cached.away else 'terug'}")
+                    if cached.away:
+                        self.stat(cached.uid, "afk")
                     self._dispatch("on_away", cached, cached.away)
         elif kind == "server_error":
             msg = f"{ev.get('msg', '')} {ev.get('extra', '')}".strip()
@@ -254,6 +308,8 @@ class Bot:
         msg = BBCODE_RE.sub("", str(ev.get("msg", ""))).strip()
         if not clid or clid == self.state.me or not msg or msg.startswith("!"):
             return
+        if any(script.claims_text(msg) for script in self.scripts.values()):
+            return  # bijv. een stem in een peiling
         client = self.state.clients.get(clid) or Client(
             clid, str(ev.get("from_uid", "")), str(ev.get("from_nick", "")), 0, False)
         try:
@@ -298,6 +354,7 @@ class Bot:
 
         if from_ch == 0:
             self.db.log("info", "ts", f"{client.nick} kwam binnen")
+            self.stat(client.uid, "join")
             self._dispatch("on_join", client)
         elif to_ch == 0:
             self.db.log("info", "ts", f"{client.nick} ging weg")
@@ -324,6 +381,26 @@ class Bot:
             await self.go_home()
 
     # --- hulpfuncties voor scripts ---
+
+    def command_allowed(self, uid: str) -> bool:
+        """Voor !-commando's van andere scripts: dezelfde UID-lijst en wachttijd als Chatcommando's (als dat
+        script aan staat; anders 3 s), zodat niemand Johan kan laten spammen of zo de lijst omzeilt."""
+        chat = self.scripts.get("chat")
+        uids = chat.s["uids"] if chat is not None else []
+        if uids and uid not in uids:
+            return False
+        cooldown = int(chat.s["cooldown"] or 0) if chat is not None else 3
+        now = time.monotonic()
+        if now - self._command_last.get(uid, 0.0) < cooldown:
+            return False
+        self._command_last[uid] = now
+        return True
+
+    def stat(self, uid: str, kind: str) -> None:
+        """Telt een gebeurtenis voor de statistieken (alleen als dat script aan staat)."""
+        stats = self.scripts.get("stats")
+        if stats is not None and uid and not uid.startswith("__"):
+            stats.count(uid, kind)
 
     def spoken_name(self, client: Client) -> str:
         """Naam zoals Johan hem uitspreekt: ingestelde uitspraak, anders de TS-naam."""

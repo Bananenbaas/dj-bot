@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import random
-import re
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .base import Field, Script
+from .base import BBCODE_RE, Field, Script
 
 
 def _interval_minutes(lo: int | None, hi: int | None, dlo: int, dhi: int) -> tuple[int, int]:
@@ -441,9 +440,6 @@ class TwitchAlerts(Script):
             )
 
 
-BBCODE_RE = re.compile(r"\[/?[a-zA-Z]+(=[^\]]*)?\]")
-
-
 class ChatCommands(Script):
     id = "chat"
     name = "Chatcommando's"
@@ -454,7 +450,9 @@ class ChatCommands(Script):
         Field("allow_ai", "!johan <vraag>: vraag aan de AI (telt mee voor de daglimiet)", "bool", default=True),
         Field("allow_stop", "!stop: stopt wat Johan zegt of speelt", "bool", default=True),
         Field("cooldown", "Wachttijd per persoon tussen commando's (seconden)", "number", default=3, min=0, max=600),
-        Field("uids", "Alleen deze UID's (één per regel, leeg = iedereen)", "lines"),
+        Field("uids", "Alleen deze UID's (één per regel, leeg = iedereen)", "lines",
+              help="Geldt ook voor de commando's van andere scripts (!timer, !teams, !weer, !poll, ...), net als de "
+                   "wachttijd. Stemmen in een peiling kan altijd."),
     ]
 
     async def start(self):
@@ -491,6 +489,9 @@ class ChatCommands(Script):
                 parts.append("!johan <vraag>")
             if self.s["allow_stop"]:
                 parts.append("!stop")
+            for script in self.bot.scripts.values():
+                if script is not self:
+                    parts += script.commands()
             await self._reply(clid, "Commando's: " + ", ".join(parts))
         elif cmd == "zeg" and self.s["allow_say"]:
             if arg:

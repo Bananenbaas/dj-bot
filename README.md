@@ -111,6 +111,43 @@ Verschillen met SinusBot:
 
 Zet onder **Scripts** het script "Chatcommando's" aan. Daarna werken in de kanaalchat (of als privébericht
 aan Johan): `!zeg <tekst>`, `!geluid <naam>`, `!geluiden`, `!johan <vraag>`, `!stop` en `!help`.
+`!help` noemt ook de commando's van de andere scripts die aan staan (hieronder). De UID-lijst en wachttijd van
+Chatcommando's gelden ook voor die commando's.
+
+## Timers, teams, weer en peilingen
+
+Elk onderdeel is een eigen script onder **Scripts**, dat je los aan of uit zet. Wat aan staat, werkt met een
+`!`-commando én via "Hé Johan" (ook in de gespreksmodus en de privéchat). Johan kiest dan zelf de juiste functie;
+de uitkomst (dobbelsteen, teams, weer) verzint hij niet, die komt uit het script.
+
+| Script | Commando's | Of zeg |
+|---|---|---|
+| **Timers en herinneringen** | `!timer 20 pizza`, `!timer 1u30`, `!timer 21:30 raid`, `!timers`, `!timer weg [nr]` | "Hé Johan, herinner me over tien minuten aan de pizza" |
+| **Teams en willekeur** | `!teams 2`, `!teams 2 verplaats`, `!samen`, `!dobbel`, `!dobbel 2d6`, `!muntje`, `!kies pizza, sushi` | "Hé Johan, verdeel ons in twee teams" / "gooi een dobbelsteen" |
+| **Weer en Wikipedia** | `!weer`, `!weer Utrecht morgen`, `!wiki Eiffeltoren` | "Hé Johan, moet ik vandaag een jas aan?" |
+| **Peilingen** | `!poll Wat spelen we? \| CS \| Rust`, stemmen met `!stem 2` of alleen `2`, `!poll stop` | "Hé Johan, start een peiling: pizza of shoarma" |
+| **Geplande berichten** | — | tekst en/of geluid op vaste dagen en tijden |
+| **Statistieken** | — | menu **Statistieken** |
+
+- **Timers** blijven bewaard bij een herstart. Zit je in Johans kanaal, dan zegt hij het hardop; daarnaast
+  krijg je een poke. Was je offline, dan krijg je hem bij binnenkomst (tot 12 uur later).
+- **Teams** worden gemaakt uit wie in jouw kanaal zit (AFK telt standaard niet mee). Verplaatsen gebeurt alleen
+  met `verplaats` en als je bij het script teamkanalen hebt ingesteld; `!samen` haalt iedereen terug. Wie dat mag,
+  stel je in met een UID-lijst. Nodig: `i_client_move_power` (net als de AFK-verhuizer).
+- **Weer** komt van [Open-Meteo](https://open-meteo.com), uitleg van Wikipedia; geen sleutel nodig. Alleen de
+  plaats of het onderwerp gaat naar die diensten. Stel een standaardplaats in voor "!weer" zonder plaats.
+- **Peilingen**: één tegelijk, standaard 60 seconden. Stemmen kan in Johans kanaalchat of via een privébericht;
+  wie opnieuw stemt, wijzigt zijn stem. Johan zegt de uitslag.
+- **Statistieken** houdt per persoon bij: tijd online (en hoeveel daarvan AFK), hoe vaak iemand binnenkwam,
+  AFK ging, "Hé Johan" zei en de AI gebruikte. Standaard 180 dagen bewaard; andere bots sluit je uit met hun UID.
+
+## Back-ups
+
+Onder **Instellingen → Back-up** maakt Johan elke dag een back-up van zijn database (instellingen, scripts,
+mensen, herinneringen, timers, statistieken) in `/data/backups`; standaard blijven de laatste 7 bewaard. Je kunt
+er ook zelf een maken, er een downloaden of terugzetten. Terugzetten maakt eerst een kopie van de huidige stand
+("voor-terugzetten"), zodat je het altijd ongedaan kunt maken. Geluidsbestanden zitten er niet in; die staan in
+`/data/sounds` (neem `/mnt/user/appdata/dj-bot` mee in je Unraid-back-up voor alles).
 
 ## AFK-verhuizer
 

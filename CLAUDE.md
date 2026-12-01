@@ -25,7 +25,13 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/bridge.py     async client voor het bridge-protocol
   djbot/runtime.py    Bot: TS-status (clients/kanalen), events → scripts, say/play/move
   djbot/audio.py      ffmpeg-decode/resample, volume, Player (streamt in realtime, 0,6 s vooruit)
-  djbot/scripts/      Script-basis + Field-schema (GUI-formulieren worden hieruit gegenereerd)
+  djbot/scripts/      Script-basis + Field-schema (GUI-formulieren worden hieruit gegenereerd); builtin.py (SinusBot-
+                      opvolgers), extra.py (timers, teams/willekeur, weer/wiki, geplande berichten, peilingen,
+                      statistieken). Een script kan `tools` (AI-functies), `commands()` (!help) en `claims_text`
+                      (privébericht niet naar de AI-chat) hebben
+  djbot/info.py       Open-Meteo (geocoding + verwachting, 15 min cache) en Wikipedia (zoeken + samenvatting)
+  djbot/backup.py     dagelijkse back-up via de SQLite-backup-API → /data/backups (tmp + integrity_check + rename),
+                      terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
   djbot/tts/          providers: piper (lokaal), google (onofficieel)
   djbot/sounds.py     upload: magic bytes → ffmpeg-decode → opgeslagen als 48 kHz mono WAV
   djbot/importer.py   SinusBot-import (instellingen + geluiden)
@@ -41,6 +47,9 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                           zonder wachttijd; Bot._private_chat bij text-mode 1 zonder '!'), prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
   tabellen people/memories   uitspraaknaam + binnenkomgeluid per UID (Bot.spoken_name), max 20 feiten p.p.
+  tabel timers               herinneringen (uid, due in epoch ms), overleven een herstart
+  tabellen stats_presence/stats_events   per dag + UID: seconden online/AFK (elke minuut bemonsterd) en tellers
+                             (join/afk/wake/ai via Bot.stat, alleen als het script Statistieken aan staat)
 tools/          ontwikkeltools (bridge_probe.py)
 deploy/unraid/  templates/ (Unraid Add Container, netwerk `djbot`) en compose voor Unraid (alleen pull, bind mounts in /mnt/user/appdata/dj-bot, uid 1000, GUI op 8087)
 .private/       huidige SinusBot-data van de eigenaar — NOOIT committen (in .gitignore)
@@ -183,6 +192,23 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Testen tegen de echte server: "client is flooding" (524)** → tientallen verzoeken achter elkaar → test
   zulke dingen op de lokale TS6-server (`teamspeaksystems/teamspeak6-server`, WebQuery op 10080 met de
   apikey uit de log), nooit in bulk op de echte server.
+- **Gemini Lite liet een functieparameter leeg (peiling zonder keuzes)** (02-12-2026) → in het JSON-schema laat
+  `gemini-flash-lite-latest` ARRAY-velden in het optionele `tool`-object leeg en vult velden die laat in de
+  volgorde staan vaak niet → keuzes als STRING met komma's (`split_options`), en het belangrijke veld vóór de
+  vraag zetten. Gemma vulde ze wel. Getest met `ai_tools_test` (14 vragen, beide modellen goed).
+- **Na een info-functie (weer) negeerde het Lite-model de gegevens** ("dat kan ik zonder internet niet") → de
+  vervolgvraag krijgt een eigen korte systeemprompt zonder de regel "geen internet" en zonder geschiedenis
+  (`Assistant._tool_result`).
+- **Live API: na een `toolResponse` komt eerst een `turnComplete` zonder audio**, daarna pas het gesproken
+  antwoord in een nieuwe beurt → niet stoppen bij de eerste `turnComplete` (de gewone `_receive`-lus doet dat goed).
+- **Back-upmap vol `-wal`/`-shm`-bestanden** → de SQLite-backup-API neemt de WAL-modus mee, en elke lezer maakt
+  dan hulpbestanden → kopie op `journal_mode=DELETE` zetten en back-ups lezen met `immutable=1`.
+- **Terugzetten gooide de gekozen back-up weg** → de veiligheidskopie vóór het terugzetten ruimde op (max. 3 met
+  label) → opruimen pas ná het terugzetten.
+- **Timers met tijdzone-rekenen** → `datetime` met `ZoneInfo` + `timedelta` rekent op de wandklok (60 min om 02:30
+  in de wisselnacht = 2 uur) → duur in UTC, alleen tijdstippen (`21:30`) lokaal.
+- **Tabel met een keuzelijst-kolom bewaarde lege rijen** → een select heeft altijd een waarde; `parse_form` telt
+  select-kolommen niet mee bij het weglaten van lege rijen.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -205,6 +231,17 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Welkom na het terugzetten uit AFK** is een instelling (`afk_return`, standaard uit), geen vast gedrag:
   `Bot.move_client` onthoudt wie Johan zelf verplaatste (`moved_by_bot`, 10 s), Welkom slaat die over. Kan
   zonder 'mover' uit de connector.
+
+- **AI-functies via het JSON-schema, niet via function calling** (vraag-antwoord en privéchat): het bestaande
+  antwoordschema krijgt een optioneel `tool`-object (naam als enum met `geen`, parameters van alle functies samen,
+  `gemini.response_schema`). Werkt met Gemma en Lite in één aanroep. Actiefuncties (timer, teams, dobbel, …)
+  geven zelf de zin die Johan zegt; bij `info`-functies (weer, wiki) volgt één extra aanroep die er een antwoord
+  van maakt. In de gespreksmodus zijn het echte `functionDeclarations` (`LiveSession._tool_call` →
+  `Assistant.run_tool`). Alleen functies van scripts die aan staan worden aangeboden.
+- **Eén poort voor alle `!`-commando's**: de UID-lijst en wachttijd van Chatcommando's gelden ook voor de
+  commando's van andere scripts (`Bot.command_allowed`; zonder Chatcommando's 3 s). Stemmen in een peiling niet.
+- **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de
+  Unraid-appdata-back-up dekt alles).
 
 ## Volgende stappen
 

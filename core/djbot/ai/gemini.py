@@ -1,5 +1,6 @@
 """Minimale REST-client voor de Gemini API (geen SDK nodig)."""
 import base64
+import copy
 import json
 import os
 import urllib.error
@@ -28,6 +29,24 @@ RESPONSE_SCHEMA = {
     },
     "required": ["heard", "addressed", "answer"],
 }
+
+
+NO_TOOL = "geen"
+
+
+def response_schema(tools: list[dict]) -> dict:
+    """RESPONSE_SCHEMA plus een optioneel 'tool'-veld met de parameters van alle functies samen."""
+    if not tools:
+        return RESPONSE_SCHEMA
+    props: dict = {"name": {"type": "STRING", "enum": [NO_TOOL] + [t["name"] for t in tools],
+                            "description": "Welke functie; 'geen' als er geen nodig is."}}
+    for t in tools:
+        for key, val in ((t.get("parameters") or {}).get("properties") or {}).items():
+            props.setdefault(key, val)
+    schema = copy.deepcopy(RESPONSE_SCHEMA)
+    schema["properties"]["tool"] = {"type": "OBJECT", "properties": props, "required": ["name"],
+                                    "description": "Alleen als een functie nodig is; anders name 'geen'."}
+    return schema
 
 
 class LLMError(Exception):
@@ -77,15 +96,17 @@ def retryable(exc: LLMError) -> bool:
 
 
 def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: bytes | None,
-        timeout: float = 12) -> dict:
-    """Blokkerend. Geeft {'heard', 'addressed', 'answer'}."""
+        timeout: float = 12, schema: dict | None = None) -> dict:
+    """Blokkerend. Geeft {'heard', 'addressed', 'answer', 'remember', 'tool'}; tool is None of
+    {'name', 'args'}."""
     parts: list[dict] = [{"text": text}]
     if wav is not None:
         parts.append({"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode()}})
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [*history, {"role": "user", "parts": parts}],
-        "generationConfig": {"responseMimeType": "application/json", "responseSchema": RESPONSE_SCHEMA, **_fast(model)},
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema or RESPONSE_SCHEMA,
+                             **_fast(model)},
     }
     data = _request("POST", f"models/{model}:generateContent", key, body, timeout=timeout)
     candidates = data.get("candidates") or []
@@ -101,7 +122,14 @@ def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: 
     for item in result.get("remember") or []:
         if isinstance(item, dict) and str(item.get("fact", "")).strip():
             remember.append({"who": str(item.get("who", "")).strip(), "fact": str(item["fact"]).strip()})
+    tool = result.get("tool")
+    if isinstance(tool, dict) and str(tool.get("name", "")).strip() not in ("", NO_TOOL):
+        tool = {"name": str(tool["name"]).strip(),
+                "args": {k: v for k, v in tool.items() if k != "name" and v not in (None, "", [])}}
+    else:
+        tool = None
     return {
+        "tool": tool,
         "heard": str(result.get("heard", "")).strip(),
         "addressed": bool(result.get("addressed", False)),
         "answer": str(result.get("answer", "")).strip(),

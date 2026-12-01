@@ -26,6 +26,24 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- Script **Timers en herinneringen**: `!timer 20 pizza`, `!timer 21:30 raid`, `!timers`, `!timer weg`, of "Hé Johan,
+  herinner me over tien minuten …". Johan zegt het hardop (in zijn kanaal) en port je; bewaard bij een herstart,
+  gemiste herinneringen komen bij binnenkomst.
+- Script **Teams en willekeur**: `!teams 2 [verplaats]`, `!samen`, `!dobbel [2d6]`, `!muntje`, `!kies …`;
+  teams kunnen naar ingestelde kanalen verplaatst worden (UID-lijst voor wie dat mag).
+- Script **Weer en Wikipedia**: `!weer [plaats] [dag]` via Open-Meteo, `!wiki <onderwerp>`; geen sleutel nodig.
+- Script **Geplande berichten**: tekst en/of geluid op vaste dagen (elke dag, werkdagen, weekend of een weekdag)
+  en tijden.
+- Script **Peilingen**: `!poll vraag | keuze | keuze`, stemmen met `!stem 2` of alleen het nummer, ook privé;
+  Johan zegt de uitslag.
+- Script **Statistieken** met een eigen pagina: tijd online (en AFK) per persoon, binnenkomen, AFK, "Hé Johan" en
+  AI-gebruik, met een grafiek per dag (7/30/90/365 dagen). Oude gegevens worden opgeruimd (standaard 180 dagen).
+- **Functies voor de AI**: wat aan staat (timer, teams, dobbelen, muntje, kiezen, weer, Wikipedia, peiling) kan
+  Johan zelf inzetten bij "Hé Johan", in de gespreksmodus en in de privéchat. Bij weer en Wikipedia maakt het
+  taalmodel van de opgezochte gegevens een antwoord.
+- **Automatische back-ups** van de database (Instellingen): dagelijks, instelbaar aantal, handmatig maken,
+  downloaden en terugzetten (met eerst een veiligheidskopie).
+- `!help` noemt ook de commando's van andere scripts die aan staan.
 - **Chatten met Johan via privéberichten** (AI-pagina, standaard uit): een privébericht zonder `!` krijgt een
   antwoord van het tekstmodel (Gemma 4, met reserve), met een eigen korte gespreksgeschiedenis per persoon en
   "onthoud dat …". Telt mee voor de daglimiet, zonder wachttijd per bericht. `!`-commando's en de kanaalchat

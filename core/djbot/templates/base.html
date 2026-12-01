@@ -28,6 +28,7 @@
     <a href="/sounds" {% if nav == "sounds" %}aria-current="page"{% endif %}>Geluiden</a>
     <a href="/people" {% if nav in ("people", "person") %}aria-current="page"{% endif %}>Mensen</a>
     <a href="/ai" {% if nav == "ai" %}aria-current="page"{% endif %}>AI</a>
+    <a href="/stats" {% if nav == "stats" %}aria-current="page"{% endif %}>Statistieken</a>
     <a href="/settings" {% if nav == "settings" %}aria-current="page"{% endif %}>Instellingen</a>
     <form method="post" action="/logout"><button class="link">Uitloggen</button></form>
   </nav>

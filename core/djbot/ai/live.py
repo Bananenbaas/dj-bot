@@ -34,20 +34,18 @@ MAX_SESSION_S = 300
 
 VOICES = ["Orus", "Charon", "Fenrir", "Puck", "Algenib", "Iapetus", "Kore", "Aoede", "Leda", "Zephyr"]
 
-REMEMBER_TOOL = {
-    "functionDeclarations": [{
-        "name": "onthoud",
-        "description": "Sla een kort feit op over een persoon in het kanaal. Alleen gebruiken als iemand "
-                       "expliciet vraagt iets te onthouden.",
-        "parameters": {
-            "type": "OBJECT",
-            "properties": {
-                "wie": {"type": "STRING", "description": "Id van de persoon, bijv. P1."},
-                "feit": {"type": "STRING", "description": "Kort feit in de derde persoon."},
-            },
-            "required": ["wie", "feit"],
+REMEMBER_DECL = {
+    "name": "onthoud",
+    "description": "Sla een kort feit op over een persoon in het kanaal. Alleen gebruiken als iemand "
+                   "expliciet vraagt iets te onthouden.",
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "wie": {"type": "STRING", "description": "Id van de persoon, bijv. P1."},
+            "feit": {"type": "STRING", "description": "Kort feit in de derde persoon."},
         },
-    }]
+        "required": ["wie", "feit"],
+    },
 }
 
 # Laagdoorlaat voor 24 → 48 kHz (verdubbelen + filter op 11 kHz).
@@ -68,7 +66,7 @@ def to_48k(pcm24: bytes) -> bytes:
 class LiveSession:
     def __init__(self, bot: "Bot", client: "Client", key: str, model: str, voice: str, system: str,
                  ids: dict[str, str], idle_s: int, memory: bool, on_end: Callable[["LiveSession"], None],
-                 pause_ms: int = 800):
+                 pause_ms: int = 800, tools: list[dict] | None = None):
         self.bot = bot
         self.client = client
         self.key = key
@@ -80,6 +78,7 @@ class LiveSession:
         self.memory = memory
         self.on_end = on_end
         self.pause_ms = pause_ms
+        self.tools = tools or []  # functies van scripts (timer, teams, weer, ...)
         self._ws = None
         self._out: asyncio.Queue[str] = asyncio.Queue()
         self._buf = b""
@@ -210,8 +209,9 @@ class LiveSession:
                 "inputAudioTranscription": {},
                 "outputAudioTranscription": {},
             }
-            if self.memory:
-                setup["tools"] = [REMEMBER_TOOL]
+            decls = ([REMEMBER_DECL] if self.memory else []) + self.tools
+            if decls:
+                setup["tools"] = [{"functionDeclarations": decls}]
             await ws.send(json.dumps({"setup": setup}))
             first = json.loads(await asyncio.wait_for(ws.recv(), 10))
             if "setupComplete" not in first:
@@ -301,6 +301,12 @@ class LiveSession:
         responses = []
         for fc in call.get("functionCalls", []):
             args = fc.get("args") or {}
+            if fc.get("name") != "onthoud":
+                self._last_activity = time.monotonic()
+                result = await self.bot.assistant.run_tool(str(fc.get("name")), args, self.client)
+                self._last_activity = time.monotonic()  # opzoeken kan langer duren dan de stiltetijd
+                responses.append({"id": fc.get("id"), "name": fc.get("name"), "response": {"result": result}})
+                continue
             uid = self.ids.get(str(args.get("wie", "")).strip())
             fact = " ".join(str(args.get("feit", "")).split())[:200]
             ok = bool(self.memory and uid and fact and not uid.startswith("__"))

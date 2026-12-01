@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 
 FIELD_TYPES = {"text", "textarea", "number", "bool", "select", "channel", "lines", "table", "sounds", "time", "password"}
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+BBCODE_RE = re.compile(r"\[/?[a-zA-Z]+(=[^\]]*)?\]")
+TEXT_PRIVATE = 1  # TextMessageTarget_CLIENT
 MAX_TEXT = 500
 MAX_ITEMS = 200
 
@@ -117,8 +119,10 @@ def parse_form(fields: list[Field], form: Any, valid_sounds: set[str]) -> dict:
                 if col is None:
                     continue
                 rows.setdefault(int(parts[0]), {})[col.key] = _scalar(col, form.get(name), errors, name)
-            # Lege rijen (alle tekstvelden leeg) weglaten.
-            cleaned = [r for _, r in sorted(rows.items()) if any(str(v).strip() for v in r.values() if v is not None)]
+            # Lege rijen (alle tekstvelden leeg) weglaten; een keuzelijst heeft altijd een waarde en telt niet mee.
+            typed = {c.key for c in f.columns if c.type != "select"}
+            cleaned = [r for _, r in sorted(rows.items())
+                       if any(str(v).strip() for k, v in r.items() if v is not None and k in typed)]
             if len(cleaned) > MAX_ITEMS:
                 errors[f.key] = f"maximaal {MAX_ITEMS} rijen"
             out[f.key] = cleaned
@@ -129,11 +133,37 @@ def parse_form(fields: list[Field], form: Any, valid_sounds: set[str]) -> dict:
     return out
 
 
+@dataclass
+class Command:
+    """Een chatcommando: wie het stuurde en wat erachter staat."""
+    clid: int
+    uid: str
+    nick: str
+    name: str
+    arg: str
+    private: bool
+
+
+def parse_command(event: dict, me: int) -> Command | None:
+    clid = int(event.get("from", 0))
+    if not clid or clid == me:
+        return None
+    msg = BBCODE_RE.sub("", str(event.get("msg", ""))).strip()
+    if not msg.startswith("!"):
+        return None
+    name, _, arg = msg[1:].partition(" ")
+    return Command(clid, str(event.get("from_uid", "")), str(event.get("from_nick", "")), name.lower(),
+                   " ".join(arg.split())[:300], int(event.get("mode", 0)) == TEXT_PRIVATE)
+
+
 class Script:
     id = ""
     name = ""
     description = ""
     fields: list[Field] = []
+    # AI-functies die Johan mag gebruiken zolang het script aan staat (Gemini-schema). 'info': het resultaat
+    # gaat terug naar het taalmodel, dat er zelf een antwoord van maakt; anders zegt Johan het resultaat.
+    tools: list[dict] = []
 
     def __init__(self, bot: "Bot", settings: dict):
         self.bot = bot
@@ -152,6 +182,32 @@ class Script:
         if not task.cancelled() and task.exception():
             self.log.error("task failed", exc_info=task.exception())
             self.bot.db.log("error", self.id, f"taak gecrasht: {task.exception()!r}")
+
+    async def reply(self, cmd: Command, text: str) -> None:
+        """Antwoord op een commando: privé als het privé kwam, anders in de kanaalchat."""
+        if cmd.private:
+            await self.bot.chat_client(cmd.clid, text)
+        else:
+            await self.bot.bridge.command("chanmsg", text)
+
+    @classmethod
+    def validate(cls, settings: dict) -> dict[str, str]:
+        """Extra controles over velden heen; geeft {veld: fout}."""
+        return {}
+
+    def ai_tools(self) -> list[dict]:
+        return self.tools
+
+    async def run_tool(self, name: str, args: dict, client: "Client") -> str:
+        raise KeyError(name)
+
+    def commands(self) -> list[str]:
+        """Voor !help."""
+        return []
+
+    def claims_text(self, msg: str) -> bool:
+        """True als dit script een privébericht zonder '!' afhandelt (dan geen AI-chat)."""
+        return False
 
     def info(self, message: str) -> None:
         self.log.info(message)
