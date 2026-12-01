@@ -145,7 +145,9 @@ Twee modi (AI-pagina):
 - **Vraag-antwoord:** elke vraag begint met "Hé Johan"; Johan antwoordt met je Piper-stem (±2 s).
 - **Gesprek (Live):** na één "Hé Johan" kun je doorpraten en Johan onderbreken. Hij antwoordt binnen ±1 s
   met een Google-stem (bijv. Orus). Een accent vraag je via de persoonlijkheid ("praat plat Rotterdams …").
-  Het gesprek sluit na een stilte.
+  Praat je door hem heen, dan stopt hij meteen (alleen de gesprekspartner kan hem onderbreken, anderen niet).
+  Met **Pauze voordat Johan antwoordt** (standaard 800 ms) stel je in hoe lang je stil moet zijn voordat je
+  vraag klaar is: hoger als hij je bij een adempauze al onderbreekt. Het gesprek sluit na een stilte.
 
 Extra:
 

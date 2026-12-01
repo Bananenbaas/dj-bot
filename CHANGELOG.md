@@ -7,6 +7,11 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Gespreksmodus: Johan antwoordde al bij een adempauze midden in je vraag, en na onderbreken liep het gesprek
+  stroef (soms een rest van het oude antwoord). Stiltes worden nu doorlopend aangevuld zoals bij een echte
+  microfoon, en Gemini bepaalt het einde van je beurt. Praat je door Johan heen, dan stopt hij direct (na 0,3 s),
+  ook als Google het antwoord al af had.
+- Gespreksmodus: na een kortstondige verbindingsfout (bijv. een TLS-fout bij Google) volgt één nieuwe poging.
 - `connector-ts`: wie door een ander (of door Johan) verplaatst, uit een kanaal gekickt, van de server gekickt
   of geband werd, kwam niet als `move` bij de core aan. Daardoor zette de AFK-verhuizer niemand terug, en bleven
   gekickte clients in de lijst staan. Een admin die Johan wegsleept, wordt nu ook opgemerkt (standaardkanaal).
@@ -14,6 +19,7 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- AI-instelling **Pauze voordat Johan antwoordt** (gespreksmodus, 300–3000 ms, standaard 800).
 - Script **Twitch**: controleert elke paar minuten (Helix-API, app-token met automatische vernieuwing) of
   streamers live zijn. Johan kondigt het aan (zelf verzonnen door AI of een vaste tekst), zet een bericht met
   link in de chat en hernoemt het TS-kanaal van de streamer (bijv. "[LIVE] Sanne - DayZ"), met beschrijving.

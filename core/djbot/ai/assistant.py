@@ -44,6 +44,7 @@ AI_DEFAULTS = {
     "ai_live_model": "gemini-3.8-live",
     "ai_live_voice": "Orus",
     "ai_live_idle": 15,
+    "ai_live_pause": 800,
     "ai_share_names": True,
     "ai_memory": True,
 }
@@ -244,6 +245,7 @@ class Assistant:
             self.bot, client, key, self.setting("ai_live_model"), self.setting("ai_live_voice"),
             self._live_system(client, people_text), ids, int(self.setting("ai_live_idle") or 15),
             bool(self.setting("ai_memory")), self._live_ended,
+            pause_ms=int(self.setting("ai_live_pause") or 800),
         )
         self.live = session
         first = det.pcm16k

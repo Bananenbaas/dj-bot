@@ -43,6 +43,11 @@
     <label for="ai_live_idle">Gesprek sluit na zoveel seconden stilte</label>
     <input id="ai_live_idle" name="ai_live_idle" type="number" min="5" max="120" value="{{ values.ai_live_idle }}">
   </div>
+  <div class="field {% if errors.ai_live_pause %}has-error{% endif %}">
+    <label for="ai_live_pause">Pauze voordat Johan antwoordt (milliseconden)</label>
+    <input id="ai_live_pause" name="ai_live_pause" type="number" min="300" max="3000" step="100" value="{{ values.ai_live_pause }}">
+    <p class="help">Hoe lang je stil moet zijn voordat je vraag klaar is. Hoger = minder snel onderbroken bij een adempauze, maar trager antwoord. Standaard 800.</p>
+  </div>
   <div class="field {% if errors.ai_model %}has-error{% endif %}">
     <label for="ai_model">Model</label>
     <input id="ai_model" name="ai_model" value="{{ values.ai_model }}" maxlength="80">

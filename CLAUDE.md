@@ -35,6 +35,7 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
   djbot/ai/live.py        gespreksmodus: Gemini Live via websocket (gemini-3.8-live), audio van één spreker
                           (route_voice/route_end in Listener), antwoord 24→48 kHz direct naar de bridge,
+                          stilte aanvullen (pacer) + VAD van Gemini (ai_live_pause), lokale barge-in,
                           'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min
   djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
@@ -120,8 +121,16 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **"build-done" terwijl de plugin niet compileerde** → een grep-filter in een pipe verbergt de exitcode
   van `docker build`; controleer `docker build` altijd met `if …; then`.
 - **Live API antwoordt niet na de eerste zin** → `audioStreamEnd` sluit geen beurt af; de server-VAD
-  herkent het einde aan stilte, en TeamSpeak stuurt geen stilte → na elke beurt 1 s nullen sturen
-  (`END_SILENCE_CHUNKS`; ook als vangnet na 0,8 s zonder audio).
+  herkent het einde aan stilte, en TeamSpeak stuurt geen stilte → stilte aanvullen.
+- **Gesprek hapert: Johan antwoordt op een halve vraag, en na onderbreken loopt het stroef** (01-12-2026) →
+  (1) na elke talk-stop 1 s nullen sturen beëindigde de beurt al bij een adempauze; (2) Gemini genereert
+  sneller dan realtime, dus na het genereren komt er geen `interrupted` meer als je erdoorheen praat →
+  (1) `_pacer` vult elke 100 ms stilte aan zoals een echte microfoon en Gemini beslist met
+  `silenceDurationMs` (instelling `ai_live_pause`, standaard 800); (2) lokale barge-in: na 0,3 s spraak van
+  de gesprekspartner terwijl Johan nog speelt → `clear_audio`, en de rest van een nog lopende beurt weggooien
+  (`_discard` tot `interrupted`/`turnComplete`). Getest met `live_flow_test`-scenario's (pauze, erdoorheen).
+- **Live: `[SSL: TLSV1_ALERT_INTERNAL_ERROR]` bij het verbinden** → kortstondige fout bij Google → één
+  herkansing als het verbinden vóór `setupComplete` mislukt.
 - **Live API met `responseModalities: TEXT`** → 1007 "not supported" bij gemini-3.8-live (alleen audio).
   Een eigen stem (Piper) kan dus alleen via de output-transcriptie.
 - **Testen met bridge_probe: spreken en opnemen in twee processen tegelijk** → de bridge accepteert maar

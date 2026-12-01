@@ -533,6 +533,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_live_model": live_model,
             "ai_live_voice": live_voice,
             "ai_live_idle": number("ai_live_idle", 5, 120),
+            "ai_live_pause": number("ai_live_pause", 300, 3000),
             "ai_ack": ack,
             "ai_max_sentences": number("ai_max_sentences", 1, 10),
             "ai_chat_reply": form.get("ai_chat_reply") == "on",

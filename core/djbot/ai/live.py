@@ -25,9 +25,11 @@ WS_URL = ("wss://generativelanguage.googleapis.com/ws/"
           "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key={key}")
 IN_CHUNK_48K = 4800 * 2  # 100 ms op 48 kHz, in bytes
 # TeamSpeak stuurt niets als iemand zwijgt, maar Gemini herkent het einde van een beurt aan
-# stilte in de audio (audioStreamEnd alleen is niet genoeg): na elke beurt 1 s stilte sturen.
-SILENCE_16K = b"\0" * 3200
-END_SILENCE_CHUNKS = 10
+# stilte in de audio. Daarom vullen we gaten met stilte, zoals een echte microfoon; Gemini
+# beslist zelf na hoeveel stilte de beurt voorbij is (pause_ms).
+SILENCE_16K = b"\0" * 3200  # 100 ms op 16 kHz
+SILENCE_AFTER_S = 0.2  # zo lang geen spraak, dan stilte aanvullen
+BARGE_IN_S = 0.3  # zo lang doorpraten terwijl Johan spreekt, dan stopt hij (geen kuchje)
 MAX_SESSION_S = 300
 
 VOICES = ["Orus", "Charon", "Fenrir", "Puck", "Algenib", "Iapetus", "Kore", "Aoede", "Leda", "Zephyr"]
@@ -65,7 +67,8 @@ def to_48k(pcm24: bytes) -> bytes:
 
 class LiveSession:
     def __init__(self, bot: "Bot", client: "Client", key: str, model: str, voice: str, system: str,
-                 ids: dict[str, str], idle_s: int, memory: bool, on_end: Callable[["LiveSession"], None]):
+                 ids: dict[str, str], idle_s: int, memory: bool, on_end: Callable[["LiveSession"], None],
+                 pause_ms: int = 800):
         self.bot = bot
         self.client = client
         self.key = key
@@ -76,12 +79,17 @@ class LiveSession:
         self.idle_s = idle_s
         self.memory = memory
         self.on_end = on_end
+        self.pause_ms = pause_ms
         self._ws = None
         self._out: asyncio.Queue[str] = asyncio.Queue()
         self._buf = b""
         self._last_activity = time.monotonic()
         self._last_feed = 0.0
-        self._pending = False  # spraak ontvangen sinds de laatste afgesloten beurt
+        self._burst_start = 0.0  # begin van de huidige spraakstoot van de spreker
+        self._playing_until = 0.0  # tot wanneer Johans antwoord nog in de uitvoerbuffer zit
+        self._generating = False  # Gemini stuurt audio van een beurt die nog niet klaar is
+        self._discard = False  # rest van een onderbroken beurt weggooien
+        self._tasks: set[asyncio.Task] = set()
         self._started = time.monotonic()
         self._heard = ""
         self._said = ""
@@ -105,23 +113,33 @@ class LiveSession:
     def feed(self, pcm48: bytes) -> None:
         if not self.active:
             return
-        self._last_activity = self._last_feed = time.monotonic()
-        self._pending = True
+        now = time.monotonic()
+        if now - self._last_feed > SILENCE_AFTER_S:
+            self._burst_start = now
+        self._last_activity = self._last_feed = now
+        if now - self._burst_start >= BARGE_IN_S and now < self._playing_until:
+            self._barge_in()
         self._buf += pcm48
         while len(self._buf) >= IN_CHUNK_48K:
             chunk, self._buf = self._buf[:IN_CHUNK_48K], self._buf[IN_CHUNK_48K:]
             self._send_audio(to_16k(chunk))
 
     def end_of_speech(self) -> None:
-        """Spreker is gestopt met praten: rest versturen en het einde van de beurt melden."""
-        if not self.active or not self._pending:
-            return
-        self._pending = False
-        if self._buf:
+        """Spreker is gestopt met praten: de rest versturen. Het einde van de beurt bepaalt
+        Gemini aan de stilte die de pacer daarna aanvult."""
+        if self.active and self._buf:
             self._send_audio(to_16k(self._buf))
             self._buf = b""
-        for _ in range(END_SILENCE_CHUNKS):
-            self._send_audio(SILENCE_16K)
+
+    def _barge_in(self) -> None:
+        """De spreker praat door Johan heen: meteen stil, ook als Gemini al klaar was met
+        genereren en zelf dus geen 'interrupted' meer stuurt."""
+        self._playing_until = 0.0
+        if self._generating:
+            self._discard = True
+        task = asyncio.create_task(self.bot.bridge.clear_audio())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     def _send_audio(self, pcm16: bytes) -> None:
         self._send({"realtimeInput": {"audio": {"data": base64.b64encode(pcm16).decode(),
@@ -158,39 +176,15 @@ class LiveSession:
     async def _run(self, first_pcm16: bytes) -> None:
         reason = "fout"
         try:
-            async with connect(WS_URL.format(key=self.key), max_size=None, open_timeout=10) as ws:
-                setup: dict = {
-                    "model": f"models/{self.model}",
-                    "generationConfig": {
-                        "responseModalities": ["AUDIO"],
-                        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.voice}}},
-                    },
-                    "systemInstruction": {"parts": [{"text": self.system}]},
-                    "inputAudioTranscription": {},
-                    "outputAudioTranscription": {},
-                }
-                if self.memory:
-                    setup["tools"] = [REMEMBER_TOOL]
-                await ws.send(json.dumps({"setup": setup}))
-                first = json.loads(await asyncio.wait_for(ws.recv(), 10))
-                if "setupComplete" not in first:
-                    raise RuntimeError(f"setup geweigerd: {str(first)[:200]}")
-                self._ws = ws
-                self.bot.db.log("info", "ai", f"gesprek met {self.client.nick} gestart ({self.model}, {self.voice})")
-                # De zin met het wake word als eerste beurt.
-                for i in range(0, len(first_pcm16), 3200):
-                    await ws.send(json.dumps({"realtimeInput": {"audio": {
-                        "data": base64.b64encode(first_pcm16[i:i + 3200]).decode(), "mimeType": "audio/pcm;rate=16000"}}}))
-                for _ in range(END_SILENCE_CHUNKS):
-                    await ws.send(json.dumps({"realtimeInput": {"audio": {
-                        "data": base64.b64encode(SILENCE_16K).decode(), "mimeType": "audio/pcm;rate=16000"}}}))
-                watchdog = asyncio.create_task(self._watchdog())
-                sender = asyncio.create_task(self._sender(ws))
-                try:
-                    reason = await self._receive(ws)
-                finally:
-                    watchdog.cancel()
-                    sender.cancel()
+            try:
+                reason = await self._session(first_pcm16)
+            except (OSError, WebSocketException, asyncio.TimeoutError) as exc:
+                # Verbinden mislukt soms kortstondig (bijv. een TLS-fout bij Google): nog één keer.
+                if self._ws is not None or not self.active:
+                    raise
+                log.info("live connect failed, retrying: %s", exc)
+                await asyncio.sleep(1)
+                reason = await self._session(first_pcm16)
         except (OSError, WebSocketException, asyncio.TimeoutError, RuntimeError, json.JSONDecodeError) as exc:
             log.warning("live session failed: %s", exc)
             self.bot.db.log("error", "ai", f"gesprek mislukt: {exc}")
@@ -200,12 +194,58 @@ class LiveSession:
             self._ws = None
             await self.close(reason)
 
+    async def _session(self, first_pcm16: bytes) -> str:
+        async with connect(WS_URL.format(key=self.key), max_size=None, open_timeout=10) as ws:
+            setup: dict = {
+                "model": f"models/{self.model}",
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.voice}}},
+                },
+                "systemInstruction": {"parts": [{"text": self.system}]},
+                "realtimeInputConfig": {"automaticActivityDetection": {
+                    "silenceDurationMs": self.pause_ms,
+                    "prefixPaddingMs": 100,
+                }},
+                "inputAudioTranscription": {},
+                "outputAudioTranscription": {},
+            }
+            if self.memory:
+                setup["tools"] = [REMEMBER_TOOL]
+            await ws.send(json.dumps({"setup": setup}))
+            first = json.loads(await asyncio.wait_for(ws.recv(), 10))
+            if "setupComplete" not in first:
+                raise RuntimeError(f"setup geweigerd: {str(first)[:200]}")
+            self._ws = ws
+            self.bot.db.log("info", "ai", f"gesprek met {self.client.nick} gestart ({self.model}, {self.voice})")
+            # De zin met het wake word als eerste beurt.
+            for i in range(0, len(first_pcm16), 3200):
+                await ws.send(json.dumps({"realtimeInput": {"audio": {
+                    "data": base64.b64encode(first_pcm16[i:i + 3200]).decode(), "mimeType": "audio/pcm;rate=16000"}}}))
+            watchdog = asyncio.create_task(self._watchdog())
+            sender = asyncio.create_task(self._sender(ws))
+            pacer = asyncio.create_task(self._pacer())
+            try:
+                return await self._receive(ws)
+            finally:
+                watchdog.cancel()
+                sender.cancel()
+                pacer.cancel()
+
+    async def _pacer(self) -> None:
+        """Stilte in realtime aanvullen zolang de spreker zwijgt."""
+        next_tick = time.monotonic()
+        while self.active:
+            next_tick += 0.1
+            await asyncio.sleep(max(0.0, next_tick - time.monotonic()))
+            if time.monotonic() - self._last_feed > SILENCE_AFTER_S:
+                self.end_of_speech()  # vangnet als er geen talk-event kwam
+                self._send_audio(SILENCE_16K)
+
     async def _watchdog(self) -> None:
         while self.active:
             await asyncio.sleep(0.25)
             now = time.monotonic()
-            if self._pending and now - self._last_feed > 0.8:
-                self.end_of_speech()  # vangnet als er geen talk-event komt
             if now - self._last_activity > self.idle_s:
                 await self._ws_close("stilte")
                 return
@@ -232,15 +272,23 @@ class LiveSession:
                 if not sc:
                     continue
                 if sc.get("interrupted"):
+                    self._playing_until = 0.0
                     await self.bot.bridge.clear_audio()
                 for part in (sc.get("modelTurn") or {}).get("parts", []):
                     data = (part.get("inlineData") or {}).get("data")
                     if data:
-                        self._last_activity = time.monotonic()
+                        self._generating = True
+                        if self._discard:
+                            continue
+                        now = time.monotonic()
+                        self._last_activity = now
                         pcm = audio.apply_volume(to_48k(base64.b64decode(data)), vol)
+                        self._playing_until = max(now, self._playing_until) + len(pcm) / 2 / audio.RATE
                         await self.bot.bridge.send_audio(pcm)
                 self._heard += (sc.get("inputTranscription") or {}).get("text", "")
                 self._said += (sc.get("outputTranscription") or {}).get("text", "")
+                if sc.get("interrupted") or sc.get("turnComplete"):
+                    self._generating = self._discard = False
                 if sc.get("turnComplete"):
                     self.turns += 1
                     self._last_activity = time.monotonic()
