@@ -892,6 +892,45 @@ EXPORT void ts3plugin_onClientMoveTimeoutEvent(uint64 sch, anyID clid, uint64 ol
     ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
 }
 
+/* Verplaatst, gekickt of geband door iemand anders (of door Johan zelf) komt niet via
+ * onClientMoveEvent binnen; zonder deze callbacks klopt het kanaal in de core niet meer. */
+EXPORT void ts3plugin_onClientMoveMovedEvent(uint64 sch, anyID clid, uint64 oldCh, uint64 newCh, int visibility, anyID moverID,
+                                             const char* moverName, const char* moverUid, const char* msg)
+{
+    (void)moverID;
+    (void)moverName;
+    (void)moverUid;
+    ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
+}
+
+EXPORT void ts3plugin_onClientKickFromChannelEvent(uint64 sch, anyID clid, uint64 oldCh, uint64 newCh, int visibility, anyID kickerID,
+                                                   const char* kickerName, const char* kickerUid, const char* msg)
+{
+    (void)kickerID;
+    (void)kickerName;
+    (void)kickerUid;
+    ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
+}
+
+EXPORT void ts3plugin_onClientKickFromServerEvent(uint64 sch, anyID clid, uint64 oldCh, uint64 newCh, int visibility, anyID kickerID,
+                                                  const char* kickerName, const char* kickerUid, const char* msg)
+{
+    (void)kickerID;
+    (void)kickerName;
+    (void)kickerUid;
+    ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
+}
+
+EXPORT void ts3plugin_onClientBanFromServerEvent(uint64 sch, anyID clid, uint64 oldCh, uint64 newCh, int visibility, anyID kickerID,
+                                                 const char* kickerName, const char* kickerUid, uint64 time, const char* msg)
+{
+    (void)kickerID;
+    (void)kickerName;
+    (void)kickerUid;
+    (void)time;
+    ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
+}
+
 EXPORT int ts3plugin_onTextMessageEvent(uint64 sch, anyID targetMode, anyID toID, anyID fromID, const char* fromName, const char* fromUid, const char* message, int ffIgnored)
 {
     (void)sch;

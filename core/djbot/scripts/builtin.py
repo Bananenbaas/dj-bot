@@ -297,7 +297,7 @@ class TwitchAlerts(Script):
     name = "Twitch"
     description = ("Meldt wanneer streamers live gaan en zet hun TS-kanaal op live/offline. Nodig: TWITCH_CLIENT_ID "
                    "en TWITCH_CLIENT_SECRET (gratis app op dev.twitch.tv) en voor kanaalnamen de rechten "
-                   "i_channel_modify_name/description.")
+                   "b_channel_modify_name/description plus i_channel_modify_power.")
     fields = [
         Field("streamers", "Streamers", "table",
               help="Twitch-naam zoals in de link (twitch.tv/<naam>), hoe Johan de naam zegt, en het eigen TS-kanaal (optioneel).",

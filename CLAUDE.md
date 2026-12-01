@@ -150,6 +150,12 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   true) → het lokale wake word is de echte poort; `addressed` is alleen een extra vangnet.
 - **Unraid zonder compose: core vindt de connector niet na een herstart van Docker** → het eigen netwerk
   `djbot` verdwijnt, tenzij *Settings → Docker → Preserve user defined networks* op Yes staat.
+- **AFK-verhuizer zette niemand terug** → verplaatst/gekickt/geband door een ander komt niet via
+  `onClientMoveEvent` maar via `onClientMoveMovedEvent`, `onClientKickFromChannelEvent`,
+  `onClientKickFromServerEvent` en `onClientBanFromServerEvent`; zonder die callbacks dacht de core dat de
+  client nog in het oude kanaal zat → alle vier sturen hetzelfde `move`-event.
+- **Kanaalrechten heten `b_channel_modify_name`/`_description`** (vinkjes, geen `i_`), plus
+  `i_channel_modify_power` ≥ de `i_channel_needed_modify_power` van het kanaal.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

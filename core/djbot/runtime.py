@@ -208,8 +208,8 @@ class Bot:
                 msg = f"{who} verplaatsen mislukt: {msg} (geef Johans servergroep het recht i_client_move_power)"
             elif ev.get("action") == "channel":
                 name = self.state.channels.get(int(ev.get("target", 0)), f"kanaal {ev.get('target')}")
-                msg = (f"kanaal '{name}' wijzigen mislukt: {msg} (geef Johans servergroep i_channel_modify_name "
-                       "en i_channel_modify_description, of maak hem channel admin)")
+                msg = (f"kanaal '{name}' wijzigen mislukt: {msg} (geef Johans servergroep b_channel_modify_name "
+                       "en b_channel_modify_description plus i_channel_modify_power, of maak hem channel admin)")
             self.db.log("error", "ts", msg)
         elif kind == "talk":
             self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)

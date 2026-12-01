@@ -122,9 +122,9 @@ Hiervoor moeten **beide** containers bijgewerkt zijn.
    `TWITCH_CLIENT_ID` en `TWITCH_CLIENT_SECRET` bij de container `dj-bot` en herstart hem.
 2. Zet onder **Scripts** het script "Twitch" aan en vul per streamer de Twitch-naam, de naam voor Johan en
    eventueel het eigen TS-kanaal in.
-3. Voor het hernoemen van kanalen heeft Johans servergroep `i_channel_modify_name` en
-   `i_channel_modify_description` nodig (of maak hem channel admin van die kanalen). Beide containers
-   moeten bijgewerkt zijn.
+3. Voor het hernoemen van kanalen heeft Johans servergroep `b_channel_modify_name`,
+   `b_channel_modify_description` en `i_channel_modify_power` (bijv. 75) nodig, of maak hem channel
+   admin van die kanalen. Beide containers moeten bijgewerkt zijn.
 
 ## AI: "Hé Johan"
 

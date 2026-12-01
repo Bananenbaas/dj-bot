@@ -6,6 +6,13 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 
 ## [Unreleased]
 
+### Opgelost
+- `connector-ts`: wie door een ander (of door Johan) verplaatst, uit een kanaal gekickt, van de server gekickt
+  of geband werd, kwam niet als `move` bij de core aan. Daardoor zette de AFK-verhuizer niemand terug, en bleven
+  gekickte clients in de lijst staan. Een admin die Johan wegsleept, wordt nu ook opgemerkt (standaardkanaal).
+- Juiste rechtennamen voor kanaalnamen in de uitleg: `b_channel_modify_name`/`b_channel_modify_description`
+  plus `i_channel_modify_power`.
+
 ### Toegevoegd
 - Script **Twitch**: controleert elke paar minuten (Helix-API, app-token met automatische vernieuwing) of
   streamers live zijn. Johan kondigt het aan (zelf verzonnen door AI of een vaste tekst), zet een bericht met
