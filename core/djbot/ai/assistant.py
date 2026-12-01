@@ -30,6 +30,7 @@ AI_DEFAULTS = {
     "ai_enabled": False,
     "ai_model": "gemini-flash-lite-latest",
     "ai_fallback_model": "gemini-3.1-flash-lite",
+    "ai_text_model": "gemma-4-26b-a4b-it",
     "ai_persona": DEFAULT_PERSONA,
     "ai_wake_words": ["johan"],
     "ai_ack": "Ja?",
@@ -290,24 +291,57 @@ class Assistant:
             # Alleen geluid na "Hé Johan": blijf luisteren naar de echte vraag.
             self.listener.arm(det.clid)
 
-    async def _ask(self, key: str, system: str, prompt: str, wav: bytes | None) -> dict:
-        main = self.setting("ai_model")
-        fallback = self.setting("ai_fallback_model")
-        model, attempt = main, 0
+    def _models(self, text_mode: bool) -> list[str]:
+        chain = [self.setting("ai_text_model")] if text_mode else []
+        chain += [self.setting("ai_model"), self.setting("ai_fallback_model")]
+        out: list[str] = []
+        for m in chain:
+            if m and m not in out:
+                out.append(m)
+        return out
+
+    async def _call_chain(self, models: list[str], call):
+        """Probeert modellen op volgorde: bij een netwerkhapering eerst nog eens hetzelfde model,
+        bij overbelasting/quotum/time-out het volgende."""
+        i, retried = 0, False
         while True:
-            attempt += 1
+            model = models[i]
             try:
-                return await asyncio.to_thread(gemini.ask, key, model, system, self._history(), prompt, wav)
+                return await asyncio.to_thread(call, model)
             except gemini.LLMError as exc:
-                if model == main and attempt == 1 and exc.status is None:
-                    nxt = main  # netwerkhapering (geen HTTP-status): hetzelfde model nog één keer
-                elif model == main and fallback and fallback != main and gemini.retryable(exc):
-                    nxt = fallback
+                if exc.status is None and not retried:
+                    retried, nxt = True, i
+                elif i + 1 < len(models) and gemini.retryable(exc):
+                    retried, nxt = False, i + 1
                 else:
                     raise
-                log.info("model %s failed (%s), trying %s", model, exc, nxt)
-                self.bot.db.log("warning", "ai", f"{model} faalde ({exc}), probeer {nxt}")
-                model = nxt
+                log.info("model %s failed (%s), trying %s", model, exc, models[nxt])
+                self.bot.db.log("warning", "ai", f"{model} faalde ({exc}), probeer {models[nxt]}")
+                i = nxt
+
+    async def _ask(self, key: str, system: str, prompt: str, wav: bytes | None, text_mode: bool = False) -> dict:
+        timeout = 25 if text_mode else 12
+        history = self._history()
+        return await self._call_chain(
+            self._models(text_mode),
+            lambda model: gemini.ask(key, model, system, history, prompt, wav, timeout=timeout),
+        )
+
+    async def generate_line(self, instruction: str) -> str | None:
+        """Laat Johan een korte zin verzinnen (bijv. een Twitch-aankondiging). None bij een fout."""
+        key = api_key()
+        if not key:
+            return None
+        system = (f"{self.setting('ai_persona')}\n\nSchrijf precies één korte zin die Johan hardop zegt. "
+                  "Nederlands, spreektaal, geen emoji, geen aanhalingstekens, geen links.")
+        try:
+            text = await self._call_chain(
+                self._models(True), lambda model: gemini.generate_text(key, model, system, instruction)
+            )
+        except gemini.LLMError as exc:
+            self.bot.db.log("warning", "ai", f"zin verzinnen mislukt: {exc}")
+            return None
+        return text[:300] or None
 
     async def answer(self, client, wav: bytes | None = None, text: str | None = None,
                      followup: bool = False) -> dict | None:
@@ -329,7 +363,7 @@ class Assistant:
             people_text, ids = self._people(client)
             started = time.monotonic()
             try:
-                result = await self._ask(key, self._system(client, people_text), prompt, wav)
+                result = await self._ask(key, self._system(client, people_text), prompt, wav, text_mode=wav is None)
             except gemini.LLMError as exc:
                 log.warning("llm failed: %s", exc)
                 self.bot.db.log("error", "ai", str(exc))

@@ -7,6 +7,14 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Toegevoegd
+- Script **Twitch**: controleert elke paar minuten (Helix-API, app-token met automatische vernieuwing) of
+  streamers live zijn. Johan kondigt het aan (zelf verzonnen door AI of een vaste tekst), zet een bericht met
+  link in de chat en hernoemt het TS-kanaal van de streamer (bijv. "[LIVE] Sanne - DayZ"), met beschrijving.
+  Bij offline gaat de oorspronkelijke naam terug. Dubbele aankondigingen worden voorkomen, ook na een herstart.
+  Nodig: `TWITCH_CLIENT_ID`/`TWITCH_CLIENT_SECRET`.
+- AI: apart model voor getypte vragen (`!johan`, testvraag) en aankondigingen, standaard **Gemma 4 26B**
+  (gratis 14.400 per dag; met `thinkingLevel: minimal` ±1 s). Bij een fout volgen het gewone model en de reserve.
+- `connector-ts`: commando `editchannel` (naam/beschrijving), serverfouten per actie (`move`/`channel`).
 - Script **AFK-verhuizer**: wie zichzelf op AFK (away) zet, gaat naar het ingestelde AFK-kanaal, eventueel na
   een wachttijd. Bij terugkomst gaat die persoon terug naar het vorige kanaal, maar alleen als die nog in het
   AFK-kanaal zit. Uitzonderingen per UID; het vorige kanaal blijft bewaard bij een herstart. Mislukt het

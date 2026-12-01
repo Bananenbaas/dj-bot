@@ -66,6 +66,11 @@ def list_models(key: str) -> list[str]:
     return sorted(out)
 
 
+def _fast(model: str) -> dict:
+    # Gemma denkt standaard lang na (12-22 s); "minimal" geeft vrijwel dezelfde zin in ~1 s.
+    return {"thinkingConfig": {"thinkingLevel": "minimal"}} if model.startswith("gemma") else {}
+
+
 def retryable(exc: LLMError) -> bool:
     """Fouten waarbij een ander model wel kan werken: overbelast, quotum, time-out."""
     return exc.status is None or exc.status == 429 or exc.status >= 500
@@ -80,7 +85,7 @@ def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: 
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": [*history, {"role": "user", "parts": parts}],
-        "generationConfig": {"responseMimeType": "application/json", "responseSchema": RESPONSE_SCHEMA},
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": RESPONSE_SCHEMA, **_fast(model)},
     }
     data = _request("POST", f"models/{model}:generateContent", key, body, timeout=timeout)
     candidates = data.get("candidates") or []
@@ -102,3 +107,18 @@ def ask(key: str, model: str, system: str, history: list[dict], text: str, wav: 
         "answer": str(result.get("answer", "")).strip(),
         "remember": remember,
     }
+
+
+def generate_text(key: str, model: str, system: str, prompt: str, timeout: float = 25) -> str:
+    """Blokkerend. Vrije tekst zonder schema (bijv. een aankondiging)."""
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+        "generationConfig": _fast(model),
+    }
+    data = _request("POST", f"models/{model}:generateContent", key, body, timeout=timeout)
+    candidates = data.get("candidates") or []
+    if not candidates:
+        raise LLMError("geen antwoord")
+    text = "".join(p.get("text", "") for p in (candidates[0].get("content") or {}).get("parts", []) if not p.get("thought"))
+    return " ".join(text.split()).strip().strip('"')

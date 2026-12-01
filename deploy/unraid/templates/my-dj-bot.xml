@@ -20,6 +20,8 @@
   <Config Name="Bridge-token" Target="DJBOT_BRIDGE_TOKEN" Default="" Mode="" Description="Zelfde waarde als bij dj-bot-connector" Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="GUI-wachtwoord" Target="ADMIN_PASSWORD" Default="" Mode="" Description="Leeg = GUI uit" Type="Variable" Display="always" Required="true" Mask="true"></Config>
   <Config Name="Gemini API-sleutel" Target="GEMINI_API_KEY" Default="" Mode="" Description="Voor Hé Johan (gratis via Google AI Studio); leeg = AI uit" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Twitch Client ID" Target="TWITCH_CLIENT_ID" Default="" Mode="" Description="Voor het script Twitch (gratis app op dev.twitch.tv)" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="Twitch Client Secret" Target="TWITCH_CLIENT_SECRET" Default="" Mode="" Description="Hoort bij de Twitch Client ID" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Standaardnaam" Target="BOT_NICKNAME" Default="Huis DJ Johan" Mode="" Description="Naam die de GUI als standaard toont" Type="Variable" Display="advanced" Required="false" Mask="false">Huis DJ Johan</Config>
   <Config Name="Tijdzone" Target="TZ" Default="Europe/Amsterdam" Mode="" Description="" Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Amsterdam</Config>
 </Container>

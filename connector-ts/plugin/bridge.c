@@ -440,7 +440,7 @@ static int split_fields(char* s, char** out, int max)
     return n;
 }
 
-static const char* make_return_code(anyID clid);
+static const char* make_return_code(const char* action, uint64 target);
 
 static void handle_command(char* cmd)
 {
@@ -470,7 +470,24 @@ static void handle_command(char* cmd)
         ts3.requestSendPrivateTextMsg(sch, f[2], (anyID)strtoul(f[1], NULL, 10), NULL);
     } else if (!strcmp(f[0], "moveclient") && n >= 3) {
         anyID target = (anyID)strtoul(f[1], NULL, 10);
-        ts3.requestClientMove(sch, target, strtoull(f[2], NULL, 10), n >= 4 ? f[3] : "", make_return_code(target));
+        ts3.requestClientMove(sch, target, strtoull(f[2], NULL, 10), n >= 4 ? f[3] : "", make_return_code("move", target));
+    } else if (!strcmp(f[0], "editchannel") && n >= 4) {
+        /* editchannel <cid> <name|description> <waarde> */
+        uint64 cid  = strtoull(f[1], NULL, 10);
+        size_t flag = !strcmp(f[2], "name") ? CHANNEL_NAME : CHANNEL_DESCRIPTION;
+        /* Het protocol kent geen regeleinden in velden; de core stuurt ze als "\\n". */
+        for (char *r = f[3], *w = f[3]; ; r++, w++) {
+            if (r[0] == '\\' && r[1] == 'n') {
+                *w = '\n';
+                r++;
+            } else {
+                *w = *r;
+            }
+            if (!*r)
+                break;
+        }
+        ts3.setChannelVariableAsString(sch, cid, flag, f[3]);
+        ts3.flushChannelUpdates(sch, cid, make_return_code("channel", cid));
     } else if (!strcmp(f[0], "away") && n >= 2) {
         ts3.setClientSelfVariableAsInt(sch, CLIENT_AWAY, atoi(f[1]) ? AWAY_ZZZ : AWAY_NONE);
         ts3.setClientSelfVariableAsString(sch, CLIENT_AWAY_MESSAGE, n >= 3 ? f[2] : "");
@@ -677,8 +694,9 @@ EXPORT void        ts3plugin_freeMemory(void* data) { free(data); }
 static char plugin_id[128];
 #define RC_SLOTS 32
 static struct {
-    char  code[64];
-    anyID clid;
+    char   code[64];
+    char   action[16];
+    uint64 target;
 } rc_slots[RC_SLOTS];
 static int             rc_next;
 static pthread_mutex_t rc_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -688,19 +706,20 @@ EXPORT void ts3plugin_registerPluginID(const char* id)
     snprintf(plugin_id, sizeof plugin_id, "%s", id ? id : "");
 }
 
-static const char* make_return_code(anyID clid)
+static const char* make_return_code(const char* action, uint64 target)
 {
     pthread_mutex_lock(&rc_lock);
     int slot = rc_next++ % RC_SLOTS;
     rc_slots[slot].code[0] = 0;
     if (plugin_id[0])
         ts3.createReturnCode(plugin_id, rc_slots[slot].code, sizeof rc_slots[slot].code);
-    rc_slots[slot].clid = clid;
+    snprintf(rc_slots[slot].action, sizeof rc_slots[slot].action, "%s", action);
+    rc_slots[slot].target = target;
     pthread_mutex_unlock(&rc_lock);
     return rc_slots[slot].code[0] ? rc_slots[slot].code : NULL;
 }
 
-static int lookup_return_code(const char* code, anyID* clid)
+static int lookup_return_code(const char* code, char* action, size_t action_len, uint64* target)
 {
     if (!code || !code[0])
         return 0;
@@ -708,7 +727,8 @@ static int lookup_return_code(const char* code, anyID* clid)
     int found = 0;
     for (int i = 0; i < RC_SLOTS; i++) {
         if (rc_slots[i].code[0] && !strcmp(rc_slots[i].code, code)) {
-            *clid = rc_slots[i].clid;
+            snprintf(action, action_len, "%s", rc_slots[i].action);
+            *target = rc_slots[i].target;
             found = 1;
             break;
         }
@@ -931,12 +951,14 @@ EXPORT void ts3plugin_onUpdateClientEvent(uint64 sch, anyID clid, anyID invokerI
 EXPORT int ts3plugin_onServerErrorEvent(uint64 sch, const char* errorMessage, unsigned int error, const char* returnCode, const char* extraMessage)
 {
     (void)sch;
-    anyID target = 0;
-    if (!lookup_return_code(returnCode, &target))
+    char   action[16];
+    uint64 target = 0;
+    if (!lookup_return_code(returnCode, action, sizeof action, &target))
         return 0;
     if (error != ERROR_ok) {
         struct sbuf s = {0};
-        sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"move\",\"target\":%u,\"error\":%u,\"msg\":", (unsigned)target, error);
+        sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"%s\",\"target\":%llu,\"error\":%u,\"msg\":", action,
+                  (unsigned long long)target, error);
         sb_jstr(&s, errorMessage);
         sb_put(&s, ",\"extra\":", 9);
         sb_jstr(&s, extraMessage);
@@ -950,12 +972,13 @@ EXPORT int ts3plugin_onServerErrorEvent(uint64 sch, const char* errorMessage, un
 EXPORT int ts3plugin_onServerPermissionErrorEvent(uint64 sch, const char* errorMessage, unsigned int error, const char* returnCode, unsigned int failedPermissionID)
 {
     (void)sch;
-    anyID target = 0;
-    if (!lookup_return_code(returnCode, &target))
+    char   action[16];
+    uint64 target = 0;
+    if (!lookup_return_code(returnCode, action, sizeof action, &target))
         return 0;
     struct sbuf s = {0};
-    sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"move\",\"target\":%u,\"error\":%u,\"permission_id\":%u,\"msg\":",
-              (unsigned)target, error, failedPermissionID);
+    sb_printf(&s, "{\"ev\":\"server_error\",\"action\":\"%s\",\"target\":%llu,\"error\":%u,\"permission_id\":%u,\"msg\":",
+              action, (unsigned long long)target, error, failedPermissionID);
     sb_jstr(&s, errorMessage);
     sb_put(&s, "}", 1);
     emit(&s);

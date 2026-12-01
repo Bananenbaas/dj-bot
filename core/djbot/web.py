@@ -248,7 +248,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         if not fld:
             return Response(status_code=404)
         index = int(time.time() * 1000) % 10**9
-        return render(request, "partials/table_row.html", f=fld, row={}, index=index)
+        channels = sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower())
+        return render(request, "partials/table_row.html", f=fld, row={}, index=index, channels=channels)
 
     @app.get("/empty")
     async def empty():
@@ -497,6 +498,9 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         model = str(form.get("ai_model", "")).strip()
         if not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", model):
             errors["ai_model"] = "ongeldige modelnaam"
+        text_model = str(form.get("ai_text_model", "")).strip()
+        if text_model and not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", text_model):
+            errors["ai_text_model"] = "ongeldige modelnaam"
         fallback = str(form.get("ai_fallback_model", "")).strip()
         if fallback and not re.fullmatch(r"[a-z0-9][a-z0-9.\-]{2,79}", fallback):
             errors["ai_fallback_model"] = "ongeldige modelnaam"
@@ -522,6 +526,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_enabled": form.get("ai_enabled") == "on",
             "ai_model": model,
             "ai_fallback_model": fallback,
+            "ai_text_model": text_model,
             "ai_persona": persona,
             "ai_wake_words": wake,
             "ai_mode": mode,

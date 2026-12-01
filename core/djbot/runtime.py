@@ -206,6 +206,10 @@ class Bot:
                 target = self.state.clients.get(int(ev.get("target", 0)))
                 who = target.nick if target else "iemand"
                 msg = f"{who} verplaatsen mislukt: {msg} (geef Johans servergroep het recht i_client_move_power)"
+            elif ev.get("action") == "channel":
+                name = self.state.channels.get(int(ev.get("target", 0)), f"kanaal {ev.get('target')}")
+                msg = (f"kanaal '{name}' wijzigen mislukt: {msg} (geef Johans servergroep i_channel_modify_name "
+                       "en i_channel_modify_description, of maak hem channel admin)")
             self.db.log("error", "ts", msg)
         elif kind == "talk":
             self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
@@ -314,6 +318,16 @@ class Bot:
 
     async def move(self, channel: int, password: str = "") -> None:
         await self.bridge.command("move", channel, password)
+
+    async def edit_channel(self, channel: int, field: str, value: str) -> None:
+        """field: 'name' (max 40 tekens) of 'description' (regeleinden toegestaan)."""
+        if field == "name":
+            value = " ".join(value.split())[:40]
+        else:
+            value = value.replace("\r", "").replace("\n", "\\n")[:8000]
+        await self.bridge.command("editchannel", channel, field, value)
+        if field == "name":
+            self.state.channels[channel] = value
 
     async def move_client(self, clid: int, channel: int, password: str = "") -> None:
         await self.bridge.command("moveclient", clid, channel, password)

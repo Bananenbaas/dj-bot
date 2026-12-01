@@ -1,6 +1,10 @@
 <tr>
   {% for col in f.columns %}
-  <td><input name="{{ f.key }}.{{ index }}.{{ col.key }}" value="{{ row.get(col.key) or '' }}" placeholder="{{ col.placeholder }}" aria-label="{{ col.label }}" maxlength="500"></td>
+  <td>{% if col.type == "channel" %}<select name="{{ f.key }}.{{ index }}.{{ col.key }}" aria-label="{{ col.label }}">
+      <option value="">— geen —</option>
+      {% for cid, cname in channels %}<option value="{{ cid }}" {% if row.get(col.key) == cid %}selected{% endif %}>{{ cname }}</option>{% endfor %}
+      {% if row.get(col.key) and row.get(col.key) not in (channels|map(attribute=0)|list) %}<option value="{{ row.get(col.key) }}" selected>Kanaal {{ row.get(col.key) }}</option>{% endif %}
+    </select>{% else %}<input name="{{ f.key }}.{{ index }}.{{ col.key }}" value="{{ row.get(col.key) or '' }}" placeholder="{{ col.placeholder }}" aria-label="{{ col.label }}" maxlength="500">{% endif %}</td>
   {% endfor %}
   <td><button type="button" class="icon-btn" hx-get="/empty" hx-target="closest tr" hx-swap="outerHTML" aria-label="Rij verwijderen"><svg class="icon"><use href="#i-x"/></svg></button></td>
 </tr>

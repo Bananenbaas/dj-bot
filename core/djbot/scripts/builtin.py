@@ -292,6 +292,124 @@ class AfkMover(Script):
                 self._set_prev(client.uid, None)
 
 
+class TwitchAlerts(Script):
+    id = "twitch"
+    name = "Twitch"
+    description = ("Meldt wanneer streamers live gaan en zet hun TS-kanaal op live/offline. Nodig: TWITCH_CLIENT_ID "
+                   "en TWITCH_CLIENT_SECRET (gratis app op dev.twitch.tv) en voor kanaalnamen de rechten "
+                   "i_channel_modify_name/description.")
+    fields = [
+        Field("streamers", "Streamers", "table",
+              help="Twitch-naam zoals in de link (twitch.tv/<naam>), hoe Johan de naam zegt, en het eigen TS-kanaal (optioneel).",
+              columns=[
+                  Field("login", "Twitch-naam", placeholder="streamernaam"),
+                  Field("name", "Naam voor Johan", placeholder="Sanne"),
+                  Field("channel", "TS-kanaal", "channel"),
+              ]),
+        Field("interval", "Controleren om de zoveel minuten", "number", default=2, min=1, max=60),
+        Field("announce_tts", "Johan kondigt het aan in zijn kanaal", "bool", default=True),
+        Field("ai_announce", "Johan verzint de aankondiging zelf (AI, Gemma)", "bool", default=True),
+        Field("announce_text", "Vaste aankondiging (als AI uit staat of faalt)", default="%naam is live met %game!",
+              help="%naam, %login, %game, %titel, %kijkers"),
+        Field("announce_chat", "Ook een bericht met link in de kanaalchat van Johan", "bool", default=True),
+        Field("live_name", "Kanaalnaam als de streamer live is (leeg = niet wijzigen)", default="[LIVE] %naam - %game"),
+        Field("offline_name", "Kanaalnaam als de streamer offline is (leeg = oorspronkelijke naam terug)", default=""),
+        Field("live_description", "Kanaalbeschrijving als live (leeg = niet wijzigen)", "textarea",
+              default="[b]%naam is LIVE[/b]\n%titel\nGame: %game\nKijkers: %kijkers\n[url]%link[/url]"),
+        Field("offline_description", "Kanaalbeschrijving als offline (leeg = niet wijzigen)", "textarea",
+              default="%naam is nu offline.\nVolg op [url]%link[/url]"),
+    ]
+    STORE = "twitch_state"
+
+    async def start(self):
+        from ..twitch import Twitch
+
+        self.api = Twitch()
+        self._last_error = ""
+        self.spawn(self._loop())
+
+    def _fill(self, template: str, row: dict, stream: dict | None) -> str:
+        login = (row.get("login") or "").lower()
+        values = {
+            "%naam": row.get("name") or (stream or {}).get("user_name") or login,
+            "%login": login,
+            "%game": (stream or {}).get("game_name") or "iets",
+            "%titel": (stream or {}).get("title") or "",
+            "%kijkers": str((stream or {}).get("viewer_count", 0)),
+            "%link": f"https://twitch.tv/{login}",
+        }
+        for key, val in values.items():
+            template = template.replace(key, val)
+        return template
+
+    async def _loop(self):
+        from ..twitch import TwitchError
+
+        while True:
+            rows = [r for r in self.s["streamers"] if (r.get("login") or "").strip()]
+            if rows:
+                try:
+                    live = await asyncio.to_thread(self.api.live_streams, [r["login"].strip() for r in rows])
+                    self._last_error = ""
+                    await self._apply(rows, live)
+                except TwitchError as exc:
+                    if str(exc) != self._last_error:  # niet elke ronde dezelfde fout loggen
+                        self._last_error = str(exc)
+                        self.bot.db.log("error", self.id, str(exc))
+            await asyncio.sleep(max(1, int(self.s["interval"] or 2)) * 60)
+
+    async def _apply(self, rows: list[dict], live: dict[str, dict]) -> None:
+        state = self.bot.db.get_setting(self.STORE, {})
+        for row in rows:
+            login = row["login"].strip().lower()
+            stream = live.get(login)
+            prev = state.get(login, {})
+            channel = row.get("channel")
+            if stream:
+                new_stream = not prev.get("live") or prev.get("started_at") != stream.get("started_at")
+                changed = prev.get("game") != stream.get("game_name") or prev.get("title") != stream.get("title")
+                if new_stream:
+                    await self._announce(row, stream)
+                if channel and (new_stream or changed):
+                    if "orig_name" not in prev and channel in self.bot.state.channels:
+                        prev["orig_name"] = self.bot.state.channels[channel]
+                    if self.s["live_name"]:
+                        await self.bot.edit_channel(channel, "name", self._fill(self.s["live_name"], row, stream))
+                    if self.s["live_description"]:
+                        await self.bot.edit_channel(channel, "description",
+                                                    self._fill(self.s["live_description"], row, stream))
+                prev.update(live=True, started_at=stream.get("started_at"), game=stream.get("game_name"),
+                            title=stream.get("title"))
+            elif prev.get("live"):
+                self.info(f"{row.get('name') or login} is offline")
+                if channel:
+                    name = self._fill(self.s["offline_name"], row, None) if self.s["offline_name"] else prev.get("orig_name")
+                    if name and self.s["live_name"]:
+                        await self.bot.edit_channel(channel, "name", name)
+                    if self.s["offline_description"]:
+                        await self.bot.edit_channel(channel, "description",
+                                                    self._fill(self.s["offline_description"], row, None))
+                prev = {"live": False, "started_at": prev.get("started_at")}
+            state[login] = prev
+        self.bot.db.set_setting(self.STORE, state)
+
+    async def _announce(self, row: dict, stream: dict) -> None:
+        name = row.get("name") or stream.get("user_name") or row["login"]
+        self.info(f"{name} is live: {stream.get('game_name', '')} - {stream.get('title', '')[:80]}")
+        if self.s["announce_tts"]:
+            text = None
+            if self.s["ai_announce"]:
+                text = await self.bot.assistant.generate_line(
+                    f"Kondig enthousiast aan dat streamer {name} nu live is op Twitch met de game "
+                    f"'{stream.get('game_name') or 'iets'}' en de titel '{stream.get('title', '')[:120]}'."
+                )
+            await self.bot.say(text or self._fill(self.s["announce_text"], row, stream), source=self.id)
+        if self.s["announce_chat"]:
+            await self.bot.bridge.command(
+                "chanmsg", self._fill("[b]%naam is live:[/b] %titel ([url]%link[/url])", row, stream)
+            )
+
+
 BBCODE_RE = re.compile(r"\[/?[a-zA-Z]+(=[^\]]*)?\]")
 
 
@@ -373,4 +491,4 @@ class ChatCommands(Script):
             await self.bot.bridge.clear_audio()
 
 
-BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe, ChatCommands, AfkMover]
+BUILTIN = [WelcomeTTS, Goodbye, RandomTTS, RandomSounds, ShutdownAnnouncement, FollowMe, ChatCommands, AfkMover, TwitchAlerts]

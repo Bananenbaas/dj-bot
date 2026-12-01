@@ -54,6 +54,11 @@
     <input id="ai_fallback_model" name="ai_fallback_model" value="{{ values.ai_fallback_model }}" maxlength="80">
     <p class="help">Wordt gebruikt als het model overbelast is, het quotum op is of niet op tijd antwoordt. Kies een <em>ander</em> model dan het hoofdmodel: elk model heeft een eigen gratis quotum (zie AI Studio → Rate limits). <code>gemini-flash-lite-latest</code> is op dit moment 3.5 Flash Lite, dus <code>gemini-3.1-flash-lite</code> is een goede reserve. Leeg = geen.</p>
   </div>
+  <div class="field {% if errors.ai_text_model %}has-error{% endif %}">
+    <label for="ai_text_model">Model voor getypte vragen en aankondigingen</label>
+    <input id="ai_text_model" name="ai_text_model" value="{{ values.ai_text_model }}" maxlength="80">
+    <p class="help">Voor <code>!johan</code>, de testvraag en Twitch-aankondigingen. <code>gemma-4-26b-a4b-it</code> heeft een ruim gratis quotum (14.400 per dag) en spaart je Flash-quotum. Leeg = het gewone model.</p>
+  </div>
   <div class="field {% if errors.ai_persona %}has-error{% endif %}">
     <label for="ai_persona">Persoonlijkheid</label>
     <textarea id="ai_persona" name="ai_persona" rows="4" maxlength="2000">{{ values.ai_persona }}</textarea>

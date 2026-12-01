@@ -115,6 +115,17 @@ daarvoor het recht **`i_client_move_power`** nodig (minstens zo hoog als `i_clie
 van de mensen die verplaatst moeten worden). Ontbreekt dat, dan meldt het logboek dat.
 Hiervoor moeten **beide** containers bijgewerkt zijn.
 
+## Twitch
+
+1. Maak een gratis app op [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) (OAuth Redirect
+   URL `http://localhost`, categorie Chat Bot). Zet de **Client ID** en een nieuw **Client Secret** als
+   `TWITCH_CLIENT_ID` en `TWITCH_CLIENT_SECRET` bij de container `dj-bot` en herstart hem.
+2. Zet onder **Scripts** het script "Twitch" aan en vul per streamer de Twitch-naam, de naam voor Johan en
+   eventueel het eigen TS-kanaal in.
+3. Voor het hernoemen van kanalen heeft Johans servergroep `i_channel_modify_name` en
+   `i_channel_modify_description` nodig (of maak hem channel admin van die kanalen). Beide containers
+   moeten bijgewerkt zijn.
+
 ## AI: "Hé Johan"
 
 1. Maak een gratis API-sleutel in [Google AI Studio](https://aistudio.google.com), in een project
@@ -175,6 +186,7 @@ Privacy:
 | `WEB_BIND` | `8087` | Hostpoort van de GUI (zelfde als SinusBot) |
 | `WEB_SECURE_COOKIE` | `false` | `true` achter HTTPS |
 | `GEMINI_API_KEY` | — | Sleutel voor "Hé Johan"; leeg = AI uit |
+| `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | — | Voor het script Twitch |
 | `TZ` | `Europe/Amsterdam` | Tijdzone voor o.a. het afsluitbericht |
 | `DJBOT_LOG_LEVEL` | `INFO` | `DEBUG` toont o.a. wat het lokale spraakmodel verstaat |
 | `TS_RECONNECT_TIMEOUT` | `60` | Seconden zonder verbinding voordat de client herstart |
