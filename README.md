@@ -170,6 +170,9 @@ Extra:
   Kies daar ook een binnenkomgeluid en bekijk wat Johan over die persoon onthoudt.
 - "Hé Johan, onthoud dat Sanne altijd thee drinkt": Johan onthoudt dat en gebruikt het later.
 - Johan weet wie er in het kanaal zit ("Hé Johan, wie zijn er allemaal?").
+- **Chatten via privéberichten:** zet op de AI-pagina "Chatten met Johan via privéberichten" aan. Stuur Johan
+  dan gewoon een privébericht (zonder `!`); hij antwoordt binnen een paar seconden en onthoudt het gesprek
+  ±5 minuten. Telt mee voor de daglimiet. In de kanaalchat reageert hij alleen op `!`-commando's.
 
 Reageert Johan niet op iemand? Zet onder **AI → Diagnose** de UID van die persoon (staat bij Mensen).
 Op de AI-pagina zie je dan per zin wat het lokale spraakmodel verstond. Maak het veld daarna weer leeg.

@@ -84,6 +84,7 @@
     <input id="ai_max_sentences" name="ai_max_sentences" type="number" min="1" max="10" value="{{ values.ai_max_sentences }}">
   </div>
   <label class="check"><input type="checkbox" name="ai_chat_reply" {% if values.ai_chat_reply %}checked{% endif %}> Antwoord ook in de kanaalchat zetten</label>
+  <label class="check"><input type="checkbox" name="ai_private_chat" {% if values.ai_private_chat %}checked{% endif %}> Chatten met Johan via privéberichten (berichten zonder "!"; gebruikt het tekstmodel en telt mee voor de daglimiet)</label>
   <label class="check"><input type="checkbox" name="ai_share_names" {% if values.ai_share_names %}checked{% endif %}> Johan weet wie er in het kanaal zit (de namen gaan mee naar Google)</label>
   <label class="check"><input type="checkbox" name="ai_memory" {% if values.ai_memory %}checked{% endif %}> Johan mag dingen onthouden als iemand zegt "onthoud dat …" (beheren bij Mensen)</label>
   <h2>Limieten</h2>

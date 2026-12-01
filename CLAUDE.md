@@ -37,7 +37,8 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                           (route_voice/route_end in Listener), antwoord 24→48 kHz direct naar de bridge,
                           stilte aanvullen (pacer) + VAD van Gemini (ai_live_pause), lokale barge-in,
                           'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min
-  djbot/ai/assistant.py   limieten, gespreksgeheugen, prompt (personen als P1/P2 met uitspraak +
+  djbot/ai/assistant.py   limieten, gespreksgeheugen, privéchat (chat(): tekstmodel, geschiedenis per UID,
+                          zonder wachttijd; Bot._private_chat bij text-mode 1 zonder '!'), prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
   tabellen people/memories   uitspraaknaam + binnenkomgeluid per UID (Bot.spoken_name), max 20 feiten p.p.
 tools/          ontwikkeltools (bridge_probe.py)

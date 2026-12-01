@@ -26,6 +26,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Chatten met Johan via privéberichten** (AI-pagina, standaard uit): een privébericht zonder `!` krijgt een
+  antwoord van het tekstmodel (Gemma 4, met reserve), met een eigen korte gespreksgeschiedenis per persoon en
+  "onthoud dat …". Telt mee voor de daglimiet, zonder wachttijd per bericht. `!`-commando's en de kanaalchat
+  blijven zoals ze waren.
 - AFK-verhuizer: Johan zegt wat er gebeurt, zodat iedereen het hoort zonder op TeamSpeak te kijken
   ("%n is even weg" / "%n is er weer", aan te passen), met eigen teksten per UID (lege tekst = niets zeggen).
   Standaard alleen voor mensen in Johans kanaal (instelbaar).

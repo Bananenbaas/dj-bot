@@ -36,6 +36,7 @@ AI_DEFAULTS = {
     "ai_ack": "Ja?",
     "ai_max_sentences": 3,
     "ai_chat_reply": False,
+    "ai_private_chat": False,
     "ai_user_cooldown": 5,
     "ai_daily_limit": 200,
     "ai_allowed_uids": [],
@@ -66,6 +67,7 @@ class Assistant:
         self.stt = LocalSTT(bot.cfg.data_dir / "models")
         self.listener = Listener(self.stt, self._on_detection, self._may_listen, self._diagnose)
         self.history: deque[tuple[float, dict, dict]] = deque(maxlen=HISTORY_TURNS)
+        self.chat_history: dict[str, deque[tuple[float, dict, dict]]] = {}  # per UID, voor privéchat
         self.last_use: dict[str, float] = {}
         self._busy = asyncio.Lock()
         self.last_error: tuple[float, str] | None = None
@@ -185,13 +187,92 @@ class Assistant:
             f"Mensen in het kanaal (P1 stelt de vraag):\n{people_text}"
         )
 
-    def _history(self) -> list[dict]:
+    def _history(self, turns=None) -> list[dict]:
         cutoff = time.monotonic() - HISTORY_TTL_S
         out = []
-        for ts, user, model in self.history:
+        for ts, user, model in (self.history if turns is None else turns):
             if ts >= cutoff:
                 out += [user, model]
         return out
+
+    # --- privéchat ---
+
+    def _chat_system(self, speaker, people_text: str) -> str:
+        now = datetime.now(ZoneInfo(self.bot.cfg.timezone))
+        stamp = f"{DAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}, {now:%H:%M}"
+        return (
+            f"{self.setting('ai_persona')}\n\n"
+            "Regels:\n"
+            f"- Je chat via privéberichten in TeamSpeak met P1 ({self.bot.spoken_name(speaker)}). Elk bericht is "
+            "voor jou bedoeld: 'heard' is het bericht, 'addressed' is altijd true.\n"
+            "- 'answer': je getypte antwoord. Kort en in spreektaal (hooguit vier zinnen), Nederlands tenzij in een "
+            "andere taal geschreven. Geen markdown of opsommingen.\n"
+            "- Je hebt geen toegang tot internet of actuele gegevens; zeg dat eerlijk als het nodig is.\n"
+            "- Je kunt geen muziek of liedjes afspelen; beloof dat dus ook niet.\n"
+            + ("- 'remember': vul dit alleen als iemand je expliciet vraagt iets te onthouden ('onthoud dat ...'), "
+               "met het id van de persoon over wie het gaat en een kort feit. Bevestig dat in 'answer'.\n"
+               if self.setting("ai_memory") else "- Je onthoudt niets over mensen; laat 'remember' leeg.\n")
+            + f"- Het is nu {stamp} (Nederlandse tijd).\n\n"
+            f"Mensen (P1 is je chatpartner):\n{people_text}"
+        )
+
+    def _chat_allowed(self, uid: str) -> str | None:
+        """Als text_allowed, maar zonder wachttijd: in een chat volgen berichten elkaar snel op."""
+        if not self.setting("ai_enabled"):
+            return "AI staat uit"
+        if not api_key():
+            return "geen sleutel"
+        allowed = self.setting("ai_allowed_uids")
+        if allowed and uid not in allowed:
+            return "niet op de lijst"
+        limit = int(self.setting("ai_daily_limit") or 0)
+        if limit and self.usage_today() >= limit:
+            return "daglimiet bereikt"
+        return None
+
+    async def chat(self, client, text: str) -> str | None:
+        """Privébericht beantwoorden. Geeft het antwoord, of None als er niets terug moet."""
+        if not self.setting("ai_private_chat") or not client.uid:
+            return None
+        reason = self._chat_allowed(client.uid)
+        if reason:
+            return f"Ik kan nu niet antwoorden ({reason})."
+        key = api_key()
+        self._count()
+        turns = self.chat_history.setdefault(client.uid, deque(maxlen=HISTORY_TURNS))
+        people_text, ids = self._people(client)
+        prompt = f"Privébericht van P1 ({self.bot.spoken_name(client)}): {text}"
+        history = self._history(turns)
+        started = time.monotonic()
+        try:
+            result = await self._call_chain(
+                self._models(True),
+                lambda model: gemini.ask(key, model, self._chat_system(client, people_text), history, prompt, None,
+                                         timeout=25),
+            )
+        except gemini.LLMError as exc:
+            log.warning("chat failed: %s", exc)
+            self.bot.db.log("error", "ai", f"chat: {exc}")
+            self.last_error = (time.time(), str(exc))
+            return "Sorry, ik heb even te veel vragen gehad." if exc.status == 429 else "Sorry, dat lukt nu even niet."
+        answer = " ".join(str(result.get("answer") or "").split())[:900]
+        if not answer:
+            return None
+        self.bot.db.log("info", "ai", f"chat {client.nick}: {text[:200]} → {answer[:300]} "
+                                      f"({time.monotonic() - started:.1f} s)")
+        if self.setting("ai_memory"):
+            for item in result.get("remember") or []:
+                uid = ids.get(item["who"])
+                if uid and not uid.startswith("__"):
+                    self.bot.db.add_memory(uid, item["fact"], "ai")
+                    self.bot.db.log("info", "ai", f"onthouden over {item['who']}: {item['fact'][:150]}")
+        turns.append((
+            time.monotonic(),
+            {"role": "user", "parts": [{"text": prompt}]},
+            {"role": "model", "parts": [{"text": json.dumps(
+                {"heard": text, "addressed": True, "answer": answer}, ensure_ascii=False)}]},
+        ))
+        return answer
 
     # --- verwerking ---
 

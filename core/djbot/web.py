@@ -537,6 +537,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_ack": ack,
             "ai_max_sentences": number("ai_max_sentences", 1, 10),
             "ai_chat_reply": form.get("ai_chat_reply") == "on",
+            "ai_private_chat": form.get("ai_private_chat") == "on",
             "ai_user_cooldown": number("ai_user_cooldown", 0, 3600),
             "ai_daily_limit": number("ai_daily_limit", 0, 1000000),
             "ai_allowed_uids": lines("ai_allowed_uids", 200, 64),

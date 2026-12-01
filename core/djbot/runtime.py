@@ -13,10 +13,13 @@ from .bridge import Bridge
 from .config import Config
 from .db import Database
 from .scripts import REGISTRY, Script
+from .scripts.builtin import BBCODE_RE
 from .tts import TTS
 from .tts.piper import DEFAULT_VOICE
 
 log = logging.getLogger("djbot.runtime")
+
+TEXT_PRIVATE = 1  # TextMessageTarget_CLIENT
 
 DEFAULT_SETTINGS = {
     "tts_provider": "piper",
@@ -238,8 +241,28 @@ class Bot:
             self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
         elif kind == "text":
             self._dispatch("on_text", ev)
+            if int(ev.get("mode", 0)) == TEXT_PRIVATE:
+                task = asyncio.create_task(self._private_chat(ev))
+                self._handlers.add(task)
+                task.add_done_callback(self._handlers.discard)
         elif kind == "error":
             log.warning("connector error: %s", ev)
+
+    async def _private_chat(self, ev: dict) -> None:
+        """Privébericht zonder '!' aan Johan: gewoon gesprek via de AI (als dat aan staat)."""
+        clid = int(ev.get("from", 0))
+        msg = BBCODE_RE.sub("", str(ev.get("msg", ""))).strip()
+        if not clid or clid == self.state.me or not msg or msg.startswith("!"):
+            return
+        client = self.state.clients.get(clid) or Client(
+            clid, str(ev.get("from_uid", "")), str(ev.get("from_nick", "")), 0, False)
+        try:
+            reply = await self.assistant.chat(client, msg[:500])
+        except Exception:
+            log.exception("private chat failed")
+            reply = "Sorry, dat lukt nu even niet."
+        if reply:
+            await self.chat_client(clid, reply)
 
     async def _on_voice(self, clid: int, pcm: bytes) -> None:
         self.assistant.listener.on_voice(clid, pcm)
