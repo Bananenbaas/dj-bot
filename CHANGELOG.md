@@ -7,6 +7,13 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Na een herstart van de connector reageerde Johan op niemand (geen "Hé Johan", geen AFK), terwijl hij bij
+  iedereen in het kanaal zat: wie al in zijn standaardkanaal zat, kwam niet bij de core aan. `connector-ts`
+  geeft dat nu door (`visible`), en de core haalt de lijst opnieuw op na een eigen verhuizing of bij een
+  onbekende client.
+- Johan ziet nu ook mensen in andere kanalen (abonnement op alle kanalen), zodat de AFK-verhuizer mensen ook
+  vanuit het AFK-kanaal terugzet. Nodig: `i_client_max_channel_subscriptions` -1 en `i_channel_subscribe_power`;
+  ontbreken die, dan staat dat in het logboek.
 - Gespreksmodus: Johan antwoordde al bij een adempauze midden in je vraag, en na onderbreken liep het gesprek
   stroef (soms een rest van het oude antwoord). Stiltes worden nu doorlopend aangevuld zoals bij een echte
   microfoon, en Gemini bepaalt het einde van je beurt. Praat je door Johan heen, dan stopt hij direct (na 0,3 s),

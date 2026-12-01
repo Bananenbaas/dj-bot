@@ -167,6 +167,8 @@ class Bot:
             self.state.channel = int(ev.get("channel", 0))
             await self.bridge.command("channels")
             await self.bridge.command("clients")
+            # Zonder abonnement ziet Johan alleen zijn eigen kanaal (AFK, welkom en volgen elders werken dan niet).
+            await self.bridge.command("subscribe")
             nick = self.setting("nickname")
             if nick:
                 await self.bridge.command("nick", nick)
@@ -191,9 +193,21 @@ class Bot:
             self.state.channels = {int(c["id"]): c.get("name", "") for c in ev.get("list", [])}
         elif kind == "move":
             await self._on_move(ev)
+        elif kind == "visible":
+            # In of uit beeld (Johan wisselde van kanaal of abonnement): stil bijwerken, geen join/vertrek.
+            info = ev.get("client") or {}
+            clid, to_ch = int(info.get("clid", 0)), int(ev.get("to", 0))
+            if to_ch == 0:
+                self.state.clients.pop(clid, None)
+            elif clid:
+                self.state.clients[clid] = Client(clid, info.get("uid", ""), info.get("nick", ""), to_ch,
+                                                  bool(info.get("away", 0)))
         elif kind == "update":
             info = ev.get("client") or {}
             cached = self.state.clients.get(int(info.get("clid", 0)))
+            if cached is None and int(info.get("clid", 0)) != self.state.me:
+                # Onbekende client: de lijst liep achter; opnieuw ophalen in plaats van stil negeren.
+                await self.bridge.command("clients")
             if cached is not None:
                 was_away, cached.away = cached.away, bool(info.get("away", 0))
                 cached.nick = info.get("nick") or cached.nick
@@ -202,6 +216,7 @@ class Bot:
                     self._dispatch("on_away", cached, cached.away)
         elif kind == "server_error":
             msg = f"{ev.get('msg', '')} {ev.get('extra', '')}".strip()
+            level = "error"
             if ev.get("action") == "move":
                 target = self.state.clients.get(int(ev.get("target", 0)))
                 who = target.nick if target else "iemand"
@@ -210,7 +225,13 @@ class Bot:
                 name = self.state.channels.get(int(ev.get("target", 0)), f"kanaal {ev.get('target')}")
                 msg = (f"kanaal '{name}' wijzigen mislukt: {msg} (geef Johans servergroep b_channel_modify_name "
                        "en b_channel_modify_description plus i_channel_modify_power, of maak hem channel admin)")
-            self.db.log("error", "ts", msg)
+            elif ev.get("action") == "subscribe":
+                # Komt ook bij beschermde kanalen (normaal): de andere kanalen zijn dan wel geabonneerd.
+                level = "warning"
+                msg = (f"niet alle kanalen zichtbaar ({msg}). Ziet Johan niemand buiten zijn eigen kanaal (AFK, welkom "
+                       "en volgen werken dan niet), geef zijn servergroep dan i_client_max_channel_subscriptions -1 en "
+                       "i_channel_subscribe_power (bijv. 75)")
+            self.db.log(level, "ts", msg)
         elif kind == "talk":
             self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
         elif kind == "text":
@@ -242,6 +263,9 @@ class Bot:
             self.state.clients[clid] = client
         if clid == self.state.me:
             self.state.channel = to_ch
+            if to_ch:
+                # Vangnet bij een connector zonder 'visible'-events: wie al in het nieuwe kanaal zat.
+                await self.bridge.command("clients")
         if to_ch and to_ch not in self.state.channels:
             await self.bridge.command("channels")
 

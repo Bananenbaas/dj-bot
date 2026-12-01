@@ -52,9 +52,9 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 
 | Type | Richting | Payload |
 |---|---|---|
-| `0x01` EVENT | plugin → core | JSON: `ready`, `status`, `move`, `update` (client-variabelen, o.a. `away`), `text`, `talk`, `speaking`, `clients`, `channels`, `server_error` (`action`, `target`, `msg`), `error` |
+| `0x01` EVENT | plugin → core | JSON: `ready`, `status`, `move` (ook verplaatst/gekickt/geband door anderen), `visible` (client komt in/uit beeld door abonnement of eigen kanaalwissel; geen join), `update` (client-variabelen, o.a. `away`), `text`, `talk`, `speaking`, `clients`, `channels`, `server_error` (`action`, `target`, `msg`), `error` |
 | `0x02` VOICE | plugin → core | `[clid:2 LE]` + PCM s16le 48 kHz mono (per spreker, gedecodeerd) |
-| `0x10` COMMAND | core → plugin | tekst, velden met `\t`: `clients`, `channels`, `ready`, `move\t<cid>\t<pw>`, `moveclient\t<clid>\t<cid>\t<pw>`, `editchannel\t<cid>\t<name|description>\t<waarde>` (`\\n` = regeleinde), `away\t<0|1>\t<bericht>`, `chanmsg\t<tekst>`, `privmsg\t<clid>\t<tekst>`, `poke\t<clid>\t<tekst>`, `nick\t<naam>` |
+| `0x10` COMMAND | core → plugin | tekst, velden met `\t`: `clients`, `channels`, `ready`, `subscribe[\t<cid>]` (alle kanalen of één), `move\t<cid>\t<pw>`, `moveclient\t<clid>\t<cid>\t<pw>`, `editchannel\t<cid>\t<name|description>\t<waarde>` (`\\n` = regeleinde), `away\t<0|1>\t<bericht>`, `chanmsg\t<tekst>`, `privmsg\t<clid>\t<tekst>`, `poke\t<clid>\t<tekst>`, `nick\t<naam>` |
 | `0x11` AUDIO_OUT | core → plugin | PCM s16le 48 kHz mono; wordt in realtime (20 ms-frames) verzonden |
 | `0x12` AUDIO_CLEAR | core → plugin | uitvoerbuffer legen (onderbreken) |
 
@@ -165,6 +165,23 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   client nog in het oude kanaal zat → alle vier sturen hetzelfde `move`-event.
 - **Kanaalrechten heten `b_channel_modify_name`/`_description`** (vinkjes, geen `i_`), plus
   `i_channel_modify_power` ≥ de `i_channel_needed_modify_power` van het kanaal.
+- **Na een herstart van de connector reageert Johan op niemand (geen wake word, geen AFK) terwijl hij bij
+  iedereen in het kanaal zit** (01-12-2026) → Johan komt binnen in `TS_CHANNEL_ID` en verhuist dan naar zijn
+  standaardkanaal; wie daar al zit, komt in beeld via `onClientMoveSubscriptionEvent`, dat niet werd
+  doorgegeven → de core kende niemand (detecties en `update`s voor onbekende clients werden stil genegeerd)
+  → event `visible`, plus vangnetten in de core: `clients` opnieuw ophalen na elke eigen verhuizing en bij een
+  `update` van een onbekende client.
+- **Johan ziet niemand buiten zijn eigen kanaal (AFK-verhuizer zet niet terug, welkom/volgen elders werken
+  niet)** → de TS-client abonneert zich niet vanzelf op andere kanalen → `requestChannelSubscribeAll` na het
+  verbinden (en de core stuurt `subscribe` bij `ready`). Op TS6 (6.0.0-beta14) faalt dat met 2568 als de
+  servergroep geen **`i_client_max_channel_subscriptions`** heeft (Guest heeft -1; een eigen kale groep 0) →
+  -1 geven. Beschermde kanalen (`i_channel_needed_subscribe_power` > Johans `i_channel_subscribe_power`)
+  geven ook 2568, maar de andere kanalen worden dan wél geabonneerd (geen alles-of-niets).
+- **Lokale TS6-testserver: de client verbindt met een vreemde openbare server** → een kale hostnaam (`ts6`)
+  wordt eerst via de TSDNS-/naamdienst van TeamSpeak opgezocht → altijd het IP-adres als `TS_HOST` gebruiken.
+- **Testen tegen de echte server: "client is flooding" (524)** → tientallen verzoeken achter elkaar → test
+  zulke dingen op de lokale TS6-server (`teamspeaksystems/teamspeak6-server`, WebQuery op 10080 met de
+  apikey uit de log), nooit in bulk op de echte server.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

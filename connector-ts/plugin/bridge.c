@@ -460,6 +460,13 @@ static void handle_command(char* cmd)
         emit_channels(sch);
     } else if (!strcmp(f[0], "ready")) {
         emit_ready(sch);
+    } else if (!strcmp(f[0], "subscribe")) {
+        if (n >= 2) {
+            uint64 one[2] = {strtoull(f[1], NULL, 10), 0};
+            ts3.requestChannelSubscribe(sch, one, make_return_code("subscribe", one[0]));
+        } else {
+            ts3.requestChannelSubscribeAll(sch, make_return_code("subscribe", 0));
+        }
     } else if (!strcmp(f[0], "move") && n >= 2) {
         ts3.requestClientMove(sch, me, strtoull(f[1], NULL, 10), n >= 3 ? f[2] : "", NULL);
     } else if (!strcmp(f[0], "chanmsg") && n >= 2) {
@@ -868,6 +875,9 @@ EXPORT void ts3plugin_onConnectStatusChangeEvent(uint64 sch, int newStatus, unsi
         atomic_store(&disconnected_since, 0);
         open_devices(sch);
         emit_ready(sch);
+        /* Zonder abonnement ziet de client alleen zijn eigen kanaal: geen away-status, joins of
+         * verhuizingen van mensen elders (AFK-verhuizer, welkom, volgen). */
+        ts3.requestChannelSubscribeAll(sch, make_return_code("subscribe", 0));
     } else if (newStatus == STATUS_DISCONNECTED && atomic_load(&active_sch) == sch) {
         atomic_store(&devices_open, 0);
         atomic_store(&active_sch, 0);
@@ -929,6 +939,36 @@ EXPORT void ts3plugin_onClientBanFromServerEvent(uint64 sch, anyID clid, uint64 
     (void)kickerUid;
     (void)time;
     ts3plugin_onClientMoveEvent(sch, clid, oldCh, newCh, visibility, msg);
+}
+
+/* Iemand komt in of uit beeld doordat Johan van kanaal wisselt of (de)abonneert: geen join of
+ * vertrek, alleen zichtbaarheid. Zonder dit kent de core de mensen in zijn nieuwe kanaal niet. */
+EXPORT void ts3plugin_onClientMoveSubscriptionEvent(uint64 sch, anyID clid, uint64 oldCh, uint64 newCh, int visibility)
+{
+    (void)visibility;
+    struct sbuf s = {0};
+    sb_printf(&s, "{\"ev\":\"visible\",\"from\":%llu,\"to\":%llu,\"client\":", (unsigned long long)oldCh,
+              (unsigned long long)newCh);
+    sb_client(&s, sch, clid);
+    sb_put(&s, "}", 1);
+    emit(&s);
+}
+
+/* Abonnement klaar: de volledige lijst opnieuw sturen, zonder join-events (geen welkomstspam). */
+EXPORT void ts3plugin_onChannelSubscribeFinishedEvent(uint64 sch)
+{
+    emit_clients(sch);
+}
+
+EXPORT void ts3plugin_onNewChannelCreatedEvent(uint64 sch, uint64 channelID, uint64 channelParentID, anyID invokerID,
+                                               const char* invokerName, const char* invokerUid)
+{
+    (void)channelID;
+    (void)channelParentID;
+    (void)invokerID;
+    (void)invokerName;
+    (void)invokerUid;
+    ts3.requestChannelSubscribeAll(sch, make_return_code("subscribe", 0));
 }
 
 EXPORT int ts3plugin_onTextMessageEvent(uint64 sch, anyID targetMode, anyID toID, anyID fromID, const char* fromName, const char* fromUid, const char* message, int ffIgnored)

@@ -118,6 +118,11 @@ Zet onder **Scripts** de "AFK-verhuizer" aan en kies het AFK-kanaal. Wie in Team
 aanzet, gaat naar dat kanaal; na terugkomst weer naar het vorige kanaal. Johans servergroep heeft
 daarvoor het recht **`i_client_move_power`** nodig (minstens zo hoog als `i_client_needed_move_power`
 van de mensen die verplaatst moeten worden). Ontbreekt dat, dan meldt het logboek dat.
+
+Johan moet daarvoor ook mensen in **andere kanalen** kunnen zien (het AFK-kanaal, en wie elders AFK gaat).
+Geef zijn servergroep daarom ook **`i_client_max_channel_subscriptions` = -1** en
+**`i_channel_subscribe_power`** (bijv. 75). Dat geldt ook voor welkom en volgen. Kanalen met een hogere
+`i_channel_needed_subscribe_power` blijven onzichtbaar; het logboek meldt dan "niet alle kanalen zichtbaar".
 Hiervoor moeten **beide** containers bijgewerkt zijn.
 
 ## Twitch
