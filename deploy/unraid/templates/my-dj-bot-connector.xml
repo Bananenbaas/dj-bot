@@ -11,7 +11,7 @@
   <Overview>dj-bot connector: officiële TeamSpeak 3-client (headless) met bridge-plugin. Werkt met TeamSpeak 6- en 3-servers. Hoort bij de container dj-bot (web-GUI). Bij de eerste start wordt de TeamSpeak-client gedownload.</Overview>
   <Category>Tools:</Category>
   <WebUI/>
-  <Icon/>
+  <Icon>https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/icons/dj-bot-connector.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/dj-bot/connector" Mode="rw" Description="TeamSpeak-client en identiteit (map moet van uid 1000 zijn)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/dj-bot/connector</Config>

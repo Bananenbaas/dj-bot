@@ -53,6 +53,11 @@ en gebruiken named volumes, dus er zijn geen extra rechten nodig.
 
 Updaten gaat via Unraid's eigen **Check for Updates**.
 
+Geen icoontje bij een bestaande container? Ga naar **Edit** van de container, schakel rechtsboven naar
+**Advanced View** en vul bij **Icon URL** in:
+`https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/icons/dj-bot.png`
+(voor de connector `…/icons/dj-bot-connector.png`). Klik **Apply**.
+
 **Optie B: met de plugin Compose Manager Plus** (onder Apps):
 
 1. Maak de appdata-mappen aan in de Unraid-terminal. De containers draaien als uid 1000:

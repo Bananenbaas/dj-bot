@@ -19,6 +19,7 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- Icoon voor de Unraid-templates (`deploy/unraid/icons/`), ook voor de connector.
 - AI-instelling **Pauze voordat Johan antwoordt** (gespreksmodus, 300–3000 ms, standaard 800).
 - Script **Twitch**: controleert elke paar minuten (Helix-API, app-token met automatische vernieuwing) of
   streamers live zijn. Johan kondigt het aan (zelf verzonnen door AI of een vaste tekst), zet een bericht met

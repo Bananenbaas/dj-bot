@@ -11,7 +11,7 @@
   <Overview>dj-bot: TeamSpeak-bot met web-GUI, scripts (welkom, berichten, geluiden), lokale TTS en "Hé Johan" (AI via Gemini). Heeft de container dj-bot-connector nodig in hetzelfde netwerk.</Overview>
   <Category>Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
-  <Icon/>
+  <Icon>https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/icons/dj-bot.png</Icon>
   <ExtraParams/>
   <PostArgs/>
   <Config Name="Web-GUI" Target="8080" Default="8087" Mode="tcp" Description="Poort van de web-GUI" Type="Port" Display="always" Required="true" Mask="false">8087</Config>
