@@ -126,6 +126,24 @@ De volgorde pas je zelf aan, zoals op de Docker-pagina van Unraid:
 3. Klik op **Volgorde vastzetten**. De volgorde is na elke verplaatsing al opgeslagen; het slotje voorkomt
    alleen dat je per ongeluk iets versleept.
 
+## Privacy: Johan luistert niet naar jou
+
+Elk lid kan zelf kiezen dat Johan niets met hun stem doet. Stuur in de kanaalchat of als privébericht aan Johan:
+
+| Commando | Wat |
+|---|---|
+| `!privacy` | Laat zien of het aan of uit staat |
+| `!privacy aan` | Johan doet niets meer met je stem: geen "Hé Johan", niets naar Google, geen gesprek. Hij vergeet wat hij over je wist, onthoudt niets nieuws en noemt je niet aan de AI als anderen iets vragen |
+| `!privacy uit` | Johan luistert weer |
+
+Het commando werkt altijd, ook als *Chatcommando's* uit staat of je niet op de UID-lijst staat. Johan antwoordt met
+een privébericht. TeamSpeak stuurt je stem nog wel naar Johan (zo werkt TS), maar hij gooit die direct weg. Typen naar
+Johan werkt gewoon; statistieken staan hier los van.
+
+Als beheerder zie je onder **Mensen** wie privacy aan heeft (en sinds wanneer). Op de pagina van een persoon kun je het
+op hun verzoek aan- of uitzetten; Johan stuurt die persoon dan een privébericht als die online is. De keuze blijft
+bewaard als je de persoon verwijdert of een oudere back-up terugzet.
+
 ## Stille momenten
 
 *Willekeurige berichten* en *Willekeurige geluiden* zijn op elkaar en op Johan afgestemd:

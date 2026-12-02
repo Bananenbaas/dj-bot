@@ -5,6 +5,23 @@
 <h1>{{ person.nick or "?" }}</h1>
 <p class="muted"><span class="dot {% if online %}on{% endif %}"></span>{{ "online" if online else "offline" }} · laatst gezien {{ person.last_seen|time }} · UID <code>{{ person.uid }}</code>{% if person.spoken %} · uitspraak "{{ person.spoken }}"{% endif %}</p>
 <section class="card">
+  <h2>Privacy</h2>
+  {% if privacy_since %}
+  <p><span class="badge">privacy aan</span> sinds {{ privacy_since|time }}</p>
+  <p class="help">Johan doet niets met de stem van deze persoon (geen "Hé Johan", niets naar Google, geen gesprek), onthoudt niets en noemt deze persoon niet aan de AI. Typen naar Johan werkt wel. De persoon kan dit zelf uitzetten met <code class="nowrap">!privacy uit</code>.</p>
+  <form hx-post="/people/privacy" hx-target="#flash" hx-confirm="Privacy uitzetten voor {{ person.nick }}? Doe dit alleen op hun verzoek; Johan stuurt hun een privébericht als ze online zijn.">
+    <input type="hidden" name="uid" value="{{ person.uid }}"><input type="hidden" name="on" value="0">
+    <button>Privacy uitzetten</button>
+  </form>
+  {% else %}
+  <p class="help">Staat uit. Leden zetten het zelf aan met <code class="nowrap">!privacy aan</code> (in de chat of als privébericht aan Johan). Dan doet Johan niets met hun stem en vergeet hij wat hij over hen weet.</p>
+  <form hx-post="/people/privacy" hx-target="#flash" hx-confirm="Privacy aanzetten voor {{ person.nick }}? Wat Johan over deze persoon onthouden heeft, wordt gewist. Johan stuurt hun een privébericht als ze online zijn.">
+    <input type="hidden" name="uid" value="{{ person.uid }}"><input type="hidden" name="on" value="1">
+    <button>Privacy aanzetten</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card">
   <h2>Wat Johan onthoudt</h2>
   <p class="help">Johan onthoudt iets als iemand zegt "Hé Johan, onthoud dat …". Deze feiten gaan mee naar Gemini als deze persoon in het kanaal is. Maximaal 20; de oudste vervallen.</p>
   {% if memories %}
@@ -28,7 +45,7 @@
 </section>
 <section class="card">
   <h2>Verwijderen</h2>
-  <p class="help">Wist deze persoon met uitspraak, binnenkomgeluid en herinneringen. Komt deze persoon weer online, dan verschijnt die opnieuw in de lijst, zonder deze gegevens.</p>
+  <p class="help">Wist deze persoon met uitspraak, binnenkomgeluid en herinneringen. Een privacykeuze blijft staan. Komt deze persoon weer online, dan verschijnt die opnieuw in de lijst, zonder deze gegevens.</p>
   <form hx-post="/people/delete" hx-confirm="{{ person.nick }} en alles wat Johan over deze persoon weet verwijderen?"><input type="hidden" name="uid" value="{{ person.uid }}"><button class="danger">Verwijderen</button></form>
 </section>
 {% endblock %}

@@ -34,6 +34,11 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Privacy-opt-out per lid**: `!privacy aan` (in de chat of privé aan Johan) → Johan doet niets met je stem, vergeet
+  wat hij over je wist, onthoudt niets nieuws en noemt je niet aan de AI; `!privacy uit` zet het terug. Werkt altijd, ook
+  zonder Chatcommando's. Onder **Mensen** zie je wie het aan heeft; de beheerder kan het per persoon aan- of uitzetten
+  (de persoon krijgt dan een privébericht). Blijft staan bij verwijderen van de persoon en bij het terugzetten van een
+  back-up.
 - *Instellingen → Stille momenten*: rusttijd tussen willekeurige berichten en geluiden (standaard 10 minuten, 0 = uit)
   en "wachten tot er even niemand praat" (standaard aan).
 - Pagina **Scripts**: uitklapblokken **Aan** en **Uit** (een script schuift direct mee bij aan/uit), en een

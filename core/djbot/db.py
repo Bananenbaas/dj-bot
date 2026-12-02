@@ -64,6 +64,11 @@ CREATE TABLE IF NOT EXISTS stats_presence (
     afk_seconds INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, uid)
 );
+CREATE TABLE IF NOT EXISTS privacy (
+    uid      TEXT PRIMARY KEY,
+    since    INTEGER NOT NULL,
+    by_admin INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS stats_events (
     day   TEXT NOT NULL,
     uid   TEXT NOT NULL,
@@ -200,7 +205,8 @@ class Database:
 
     def list_people(self) -> list[sqlite3.Row]:
         return self.query(
-            "SELECT p.*, (SELECT COUNT(*) FROM memories m WHERE m.uid = p.uid) AS memory_count "
+            "SELECT p.*, (SELECT COUNT(*) FROM memories m WHERE m.uid = p.uid) AS memory_count, "
+            "(SELECT since FROM privacy pr WHERE pr.uid = p.uid) AS privacy_since "
             "FROM people p ORDER BY p.last_seen DESC"
         )
 
@@ -208,20 +214,43 @@ class Database:
         self.execute("UPDATE people SET spoken = ?, sound = ? WHERE uid = ?", (spoken, sound, uid))
 
     def delete_person(self, uid: str) -> None:
+        # De privacykeuze blijft staan: die is van de persoon zelf, niet van de beheerder.
         self.execute("DELETE FROM memories WHERE uid = ?", (uid,))
         self.execute("DELETE FROM people WHERE uid = ?", (uid,))
 
-    def add_memory(self, uid: str, fact: str, source: str) -> None:
-        self.execute(
-            "INSERT INTO memories (uid, fact, source, created_at) VALUES (?, ?, ?, ?)",
-            (uid, fact[:200], source, now_ms()),
+    # --- privacy (opt-out: Johan luistert niet en onthoudt niets) ---
+
+    def privacy_rows(self) -> list[sqlite3.Row]:
+        return self.query("SELECT uid, since, by_admin FROM privacy")
+
+    def privacy_since(self, uid: str) -> int | None:
+        rows = self.query("SELECT since FROM privacy WHERE uid = ?", (uid,))
+        return rows[0]["since"] if rows else None
+
+    def set_privacy(self, uid: str, on: bool, by_admin: bool = False, since: int | None = None) -> None:
+        if on:
+            self.execute("INSERT OR IGNORE INTO privacy (uid, since, by_admin) VALUES (?, ?, ?)",
+                         (uid, since or now_ms(), int(by_admin)))
+            self.execute("DELETE FROM memories WHERE uid = ?", (uid,))
+        else:
+            self.execute("DELETE FROM privacy WHERE uid = ?", (uid,))
+
+    def add_memory(self, uid: str, fact: str, source: str) -> bool:
+        """Geeft False als de persoon privacy aan heeft (dan wordt er niets onthouden)."""
+        cur = self.execute(
+            "INSERT INTO memories (uid, fact, source, created_at) SELECT ?, ?, ?, ? "
+            "WHERE NOT EXISTS (SELECT 1 FROM privacy WHERE uid = ?)",
+            (uid, fact[:200], source, now_ms(), uid),
         )
+        if cur.rowcount != 1:
+            return False
         # Oudste feiten vervallen boven het maximum.
         self.execute(
             "DELETE FROM memories WHERE uid = ? AND id NOT IN "
             "(SELECT id FROM memories WHERE uid = ? ORDER BY id DESC LIMIT ?)",
             (uid, uid, MAX_MEMORIES_PER_PERSON),
         )
+        return True
 
     def memories(self, uid: str) -> list[sqlite3.Row]:
         return self.query("SELECT * FROM memories WHERE uid = ? ORDER BY id", (uid,))

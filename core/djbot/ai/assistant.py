@@ -68,8 +68,9 @@ class Assistant:
         self.bot = bot
         self.stt = LocalSTT(bot.cfg.data_dir / "models")
         self.listener = Listener(self.stt, self._on_detection, self._may_listen, self._diagnose)
-        self.history: deque[tuple[float, dict, dict]] = deque(maxlen=HISTORY_TURNS)
-        self.chat_history: dict[str, deque[tuple[float, dict, dict]]] = {}  # per UID, voor privéchat
+        # (tijd, vraag, antwoord, uid van wie het vroeg): de uid om iemand met privacy eruit te kunnen halen.
+        self.history: deque[tuple[float, dict, dict, str]] = deque(maxlen=HISTORY_TURNS)
+        self.chat_history: dict[str, deque[tuple[float, dict, dict, str]]] = {}  # per UID, voor privéchat
         self.last_use: dict[str, float] = {}
         self._busy = asyncio.Lock()
         self.last_error: tuple[float, str] | None = None
@@ -172,7 +173,7 @@ class Assistant:
     def _diagnose(self, clid: int, duration: float, heard: str, outcome: str) -> None:
         """Alleen voor UID's met diagnose aan: wat het lokale model verstond (voor tests)."""
         client = self.bot.state.clients.get(clid)
-        if client is None or client.uid not in self.setting("ai_diag_uids"):
+        if client is None or client.uid not in self.setting("ai_diag_uids") or client.uid in self.bot.privacy:
             return
         self.bot.db.log("info", "diagnose", f"{client.nick} ({duration:.1f} s): \"{heard or '(niets)'}\" → {outcome}")
 
@@ -187,7 +188,7 @@ class Assistant:
     def _may_listen(self, clid: int) -> bool:
         client = self.bot.state.clients.get(clid)
         allowed = self.setting("ai_allowed_uids")
-        return client is not None and (not allowed or client.uid in allowed)
+        return client is not None and client.uid not in self.bot.privacy and (not allowed or client.uid in allowed)
 
     # --- limieten ---
 
@@ -221,7 +222,8 @@ class Assistant:
         """Personen-context met korte id's; UID's zelf gaan niet naar het taalmodel."""
         people = [speaker]
         if self.setting("ai_share_names"):
-            people += [c for c in self.bot.listeners() if c.clid != speaker.clid]
+            # Wie privacy aan heeft, wordt niet aan de AI genoemd.
+            people += [c for c in self.bot.listeners() if c.clid != speaker.clid and c.uid not in self.bot.privacy]
         ids: dict[str, str] = {}
         lines = []
         for i, client in enumerate(people, 1):
@@ -269,7 +271,7 @@ class Assistant:
     def _history(self, turns=None) -> list[dict]:
         cutoff = time.monotonic() - HISTORY_TTL_S
         out = []
-        for ts, user, model in (self.history if turns is None else turns):
+        for ts, user, model, _uid in (self.history if turns is None else turns):
             if ts >= cutoff:
                 out += [user, model]
         return out
@@ -348,14 +350,14 @@ class Assistant:
         if self.setting("ai_memory"):
             for item in result.get("remember") or []:
                 uid = ids.get(item["who"])
-                if uid and not uid.startswith("__"):
-                    self.bot.db.add_memory(uid, item["fact"], "ai")
+                if uid and not uid.startswith("__") and self.bot.db.add_memory(uid, item["fact"], "ai"):
                     self.bot.db.log("info", "ai", f"onthouden over {item['who']}: {item['fact'][:150]}")
         turns.append((
             time.monotonic(),
             {"role": "user", "parts": [{"text": prompt}]},
             {"role": "model", "parts": [{"text": json.dumps(
                 {"heard": text, "addressed": True, "answer": answer}, ensure_ascii=False)}]},
+            client.uid,
         ))
         return answer
 
@@ -399,6 +401,8 @@ class Assistant:
         )
 
     async def _start_live(self, client, det: Detection) -> None:
+        if client.uid in self.bot.privacy:
+            return
         if self.live is not None and self.live.active:
             if self.live.clid != client.clid:
                 self.bot.db.log("info", "ai", f"{client.nick} genegeerd: gesprek met {self.live.client.nick} loopt")
@@ -428,6 +432,11 @@ class Assistant:
             first += to_16k(extra)
         session.start(first)
 
+    def forget_person(self, uid: str) -> None:
+        """Privacy aan: wat deze persoon tegen Johan zei, gaat niet meer mee naar de AI."""
+        self.history = deque((t for t in self.history if t[3] != uid), maxlen=HISTORY_TURNS)
+        self.chat_history.pop(uid, None)
+
     def _live_ended(self, session: LiveSession) -> None:
         if self.live is session:
             self.live = None
@@ -447,7 +456,7 @@ class Assistant:
 
     async def _on_detection(self, det: Detection) -> None:
         client = self.bot.state.clients.get(det.clid)
-        if client is None or det.clid == self.bot.state.me:
+        if client is None or det.clid == self.bot.state.me or client.uid in self.bot.privacy:
             return
         if det.kind in ("question", "wake_only"):
             self.bot.stat(client.uid, "wake")
@@ -546,6 +555,8 @@ class Assistant:
             return None
         name = self.bot.spoken_name(client)
         async with self._busy:
+            if wav is not None and client.uid in self.bot.privacy:
+                return None  # privacy aangezet terwijl deze vraag op zijn beurt wachtte
             self.last_use[client.uid] = time.monotonic()
             self._count()
             if wav is None:
@@ -584,14 +595,14 @@ class Assistant:
             if self.setting("ai_memory"):
                 for item in result["remember"]:
                     uid = ids.get(item["who"])
-                    if uid and not uid.startswith("__"):
-                        self.bot.db.add_memory(uid, item["fact"], "ai")
+                    if uid and not uid.startswith("__") and self.bot.db.add_memory(uid, item["fact"], "ai"):
                         self.bot.db.log("info", "ai", f"onthouden over {item['who']}: {item['fact'][:150]}")
             self.history.append((
                 time.monotonic(),
                 {"role": "user", "parts": [{"text": f"{name}: {result['heard']}"}]},
                 {"role": "model", "parts": [{"text": json.dumps(
                     {k: result[k] for k in ("heard", "addressed", "answer")}, ensure_ascii=False)}]},
+                client.uid,
             ))
         await self.bot.say(result["answer"], source="ai")
         if self.setting("ai_chat_reply"):

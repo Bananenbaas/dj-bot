@@ -181,3 +181,7 @@ tr.dragging .grip { cursor: grabbing; }
   /* tijdens het ordenen compacte rijen: alleen de naam */
   .scripts-card:not(.locked) table.list.scripts td:nth-child(2) .muted, .scripts-card:not(.locked) table.list.scripts td:nth-child(2) br { display: none; }
 }
+
+/* privacy */
+.badge { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; font-size: 0.8rem; background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); white-space: nowrap; }
+code.nowrap { white-space: nowrap; word-break: normal; }

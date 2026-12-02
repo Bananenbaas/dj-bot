@@ -2,7 +2,7 @@
 {% block title %}Mensen{% endblock %}
 {% block content %}
 <h1>Mensen</h1>
-<p class="muted">Iedereen die Johan op de server heeft gezien. Met de uitspraak spreekt Johan namen goed uit (bijv. <code>Sn1p3r_0wn3d</code> → "Sniper"). Die wordt gebruikt bij Welkom, Doei en de AI.</p>
+<p class="muted">Iedereen die Johan op de server heeft gezien. Met de uitspraak spreekt Johan namen goed uit (bijv. <code>Sn1p3r_0wn3d</code> → "Sniper"). Die wordt gebruikt bij Welkom, Doei en de AI. Bij <span class="badge">privacy aan</span> doet Johan niets met de stem van die persoon en onthoudt hij niets over hen. Leden zetten dat zelf aan met <code class="nowrap">!privacy aan</code>.</p>
 <section class="card">
   {% if people %}
   <table class="list people">
@@ -10,7 +10,7 @@
     <tbody>
     {% for p in people %}
       <tr>
-        <td><span class="dot {% if p.uid in online %}on{% endif %}" title="{{ 'online' if p.uid in online else 'offline' }}"></span><a href="/people/view?uid={{ p.uid|urlencode }}">{{ p.nick or "?" }}</a>{% if p.memory_count %} <span class="muted">· {{ p.memory_count }} herinnering{{ "en" if p.memory_count != 1 }}</span>{% endif %}<br><code class="muted">{{ p.uid }}</code></td>
+        <td><span class="dot {% if p.uid in online %}on{% endif %}" title="{{ 'online' if p.uid in online else 'offline' }}"></span><a href="/people/view?uid={{ p.uid|urlencode }}">{{ p.nick or "?" }}</a>{% if p.memory_count %} <span class="muted">· {{ p.memory_count }} herinnering{{ "en" if p.memory_count != 1 }}</span>{% endif %}{% if p.privacy_since %} <span class="badge">privacy aan</span>{% endif %}<br><code class="muted">{{ p.uid }}</code></td>
         <td colspan="3">
           <form hx-post="/people/save" hx-target="#flash" class="row wrap">
             <input type="hidden" name="uid" value="{{ p.uid }}">

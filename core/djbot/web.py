@@ -514,6 +514,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         if not person:
             return RedirectResponse("/people", status_code=303)
         return render(request, "person.html", nav="people", person=person, memories=db.memories(uid),
+                      privacy_since=db.privacy_since(uid),
                       online=uid in online_uids())
 
     @app.post("/people/memory/add")
@@ -523,7 +524,23 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         fact = " ".join(str(form.get("fact", "")).split())
         if not person or not fact or len(fact) > 200:
             return flash(request, "Feit is leeg of te lang (max. 200 tekens).", error=True, status=400)
-        db.add_memory(person["uid"], fact, "web")
+        if not db.add_memory(person["uid"], fact, "web"):
+            return flash(request, "Deze persoon heeft privacy aan: Johan onthoudt niets.", error=True, status=400)
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    @app.post("/people/privacy")
+    async def person_privacy(request: Request):
+        form = await request.form()
+        person = get_person_or_none(str(form.get("uid", "")))
+        on = str(form.get("on", ""))
+        if not person or on not in ("0", "1"):
+            return flash(request, "Ongeldig verzoek.", error=True, status=400)
+        await bot.set_privacy(person["uid"], on == "1", by_admin=True)
+        for c in list(bot.state.clients.values()):
+            if c.uid == person["uid"]:
+                await bot.chat_client(c.clid, "De beheerder heeft privacy voor je " + (
+                    "aangezet: Johan doet niets meer met je stem en is vergeten wat hij over je wist."
+                    if on == "1" else "uitgezet: Johan luistert weer als je 'Hé Johan' zegt."))
         return Response(status_code=204, headers={"HX-Refresh": "true"})
 
     @app.post("/people/memory/delete")

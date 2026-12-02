@@ -502,6 +502,7 @@ class ChatCommands(Script):
             for script in self.bot.scripts.values():
                 if script is not self:
                     parts += script.commands()
+            parts.append("!privacy (Johan luistert niet naar je)")
             await self._reply(clid, "Commando's: " + ", ".join(parts))
         elif cmd == "zeg" and self.s["allow_say"]:
             if arg:

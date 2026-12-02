@@ -309,9 +309,8 @@ class LiveSession:
                 continue
             uid = self.ids.get(str(args.get("wie", "")).strip())
             fact = " ".join(str(args.get("feit", "")).split())[:200]
-            ok = bool(self.memory and uid and fact and not uid.startswith("__"))
+            ok = bool(self.memory and uid and fact and not uid.startswith("__")) and self.bot.db.add_memory(uid, fact, "ai")
             if ok:
-                self.bot.db.add_memory(uid, fact, "ai")
                 self.bot.db.log("info", "ai", f"onthouden over {args.get('wie')}: {fact}")
             responses.append({"id": fc.get("id"), "name": fc.get("name"),
                               "response": {"result": "opgeslagen" if ok else "niet opgeslagen"}})

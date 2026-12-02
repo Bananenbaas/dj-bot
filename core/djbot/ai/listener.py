@@ -104,6 +104,8 @@ class Listener:
         return any(sp.armed_until > now for sp in self.speakers.values())
 
     def arm(self, clid: int) -> None:
+        if not self.should_listen(clid):
+            return  # bijv. privacy aangezet terwijl de vraag nog liep
         self.speakers.setdefault(clid, Speaker()).armed_until = time.monotonic() + ARMED_S
 
     # --- invoer van de bridge (moet snel zijn) ---

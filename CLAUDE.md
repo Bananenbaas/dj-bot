@@ -49,6 +49,12 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                           zonder wachttijd; Bot._private_chat bij text-mode 1 zonder '!'), prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
   tabellen people/memories   uitspraaknaam + binnenkomgeluid per UID (Bot.spoken_name), max 20 feiten p.p.
+  tabel privacy              opt-out per UID (since, by_admin): `Bot.privacy` (set in het geheugen) → `Assistant._may_listen`
+                             weigert hun stem (vóór Vosk), `_people` noemt hen niet, `Database.add_memory` weigert centraal
+                             (geeft False). `!privacy` wordt in `Bot._privacy_command` afgehandeld vóór de scripts
+                             (als losse taak). Aanzetten: Listener-state weg, gedeelde en privé-geschiedenis van die UID weg
+                             (`Assistant.forget_person`; turns hebben daarvoor een uid), Live-gesprek met hen stopt. Een vraag
+                             die al onderweg was, controleert opnieuw (`_on_detection`, `answer` na `_busy`, `Listener.arm`).
   tabel timers               herinneringen (uid, due in epoch ms), overleven een herstart
   tabellen stats_presence/stats_events   per dag + UID: seconden online/AFK (elke minuut bemonsterd) en tellers
                              (join/afk/wake/ai via Bot.stat, alleen als het script Statistieken aan staat)
@@ -266,6 +272,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   berichten wachten alleen op (1). PlayItems hebben daarvoor een `source`. Speelt er na de poort toch niets (TTS mislukt, geen geluid, niemand meer in het kanaal), dan geeft het
   script de rusttijd terug (`Bot.release_ambient`). De praatstatus wordt bij elke kanaalwissel vergeten (anders blijft
   "er wordt gepraat" hangen als iemand pratend vertrekt). Een Live-start zet `_engaged_until` vóór de eerste await.
+- **Privacy-opt-out is van het lid** (02-12-2026): `!privacy` werkt altijd (geen Chatcommando's-script, geen UID-lijst of
+  wachttijd; alleen 2 s tegen spam) en antwoordt privé. Aanzetten wist de herinneringen. De beheerder kan het op verzoek
+  wijzigen (de persoon krijgt een privébericht). Persoon verwijderen laat de keuze staan; `restore_backup` zet de huidige
+  privacytabel terug ná het terugzetten, zodat een oude back-up geen toestemming terugdraait. Statistieken vallen er
+  bewust buiten (eigen uitsluitlijst).
 - **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de
   Unraid-appdata-back-up dekt alles).
 

@@ -6,6 +6,8 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from . import audio, backup
 from .ai.assistant import Assistant
@@ -13,7 +15,7 @@ from .bridge import Bridge
 from .config import Config
 from .db import Database
 from .scripts import REGISTRY, Script
-from .scripts.base import BBCODE_RE, TEXT_PRIVATE
+from .scripts.base import BBCODE_RE, TEXT_PRIVATE, parse_command
 from .tts import TTS
 from .tts.piper import DEFAULT_VOICE
 
@@ -76,6 +78,8 @@ class Bot:
         self.cfg = cfg
         self.db = db
         self.state = State()
+        self.privacy: set[str] = {r["uid"] for r in db.privacy_rows()}  # UID's waar Johan niet naar luistert
+        self._privacy_last: dict[str, float] = {}
         self.bridge = Bridge(cfg.bridge_host, cfg.bridge_port, cfg.bridge_token, self._on_event, self._on_voice)
         self.player = audio.Player(self.bridge)
         self.tts = TTS(cfg.data_dir)
@@ -170,12 +174,18 @@ class Bot:
         # Niet opruimen vóór het terugzetten: dat kon juist de gekozen back-up weggooien.
         if await self.make_backup("voor-terugzetten", prune=False) is None:
             return "veiligheidskopie mislukt, niets teruggezet"
+        # Privacykeuzes zijn toestemming van de leden zelf: een oude back-up mag die niet terugdraaien.
+        privacy = [dict(r) for r in self.db.privacy_rows()]
         try:
             await asyncio.to_thread(self.db.restore_from, path)
         except Exception as exc:
             log.exception("restore failed")
             self.db.log("error", "backup", f"terugzetten mislukt: {exc!r}")
             return f"terugzetten mislukt: {exc}"
+        self.db.execute("DELETE FROM privacy")
+        for row in privacy:
+            self.db.set_privacy(row["uid"], True, bool(row["by_admin"]), row["since"])
+        self.privacy = {r["uid"] for r in privacy}
         self.db.log("warning", "backup", f"back-up teruggezet: {name}")
         await asyncio.to_thread(self._prune_backups)
         for script_id in REGISTRY:
@@ -311,6 +321,13 @@ class Bot:
             self._note_talk(clid, talking)
             self.assistant.listener.on_talk(clid, talking)
         elif kind == "text":
+            cmd = parse_command(ev, self.state.me)
+            if cmd is not None and cmd.name == "privacy":
+                # Als losse taak: een lopend gesprek sluiten kan even duren en mag de leeslus niet ophouden.
+                task = asyncio.create_task(self._privacy_command(cmd))
+                self._handlers.add(task)
+                task.add_done_callback(self._handlers.discard)
+                return
             self._dispatch("on_text", ev)
             if int(ev.get("mode", 0)) == TEXT_PRIVATE:
                 task = asyncio.create_task(self._private_chat(ev))
@@ -318,6 +335,56 @@ class Bot:
                 task.add_done_callback(self._handlers.discard)
         elif kind == "error":
             log.warning("connector error: %s", ev)
+
+    # --- privacy ---
+
+    async def set_privacy(self, uid: str, on: bool, by_admin: bool = False) -> None:
+        """Opt-out per UID: Johan doet niets met hun stem, vergeet wat hij over hen wist en onthoudt niets nieuws."""
+        self.db.set_privacy(uid, on, by_admin)
+        nick = next((c.nick for c in self.state.clients.values() if c.uid == uid), "") or \
+            ((self.db.get_person(uid) or {"nick": ""})["nick"]) or uid
+        if on:
+            self.privacy.add(uid)
+            self.assistant.forget_person(uid)
+            for c in list(self.state.clients.values()):
+                if c.uid == uid:
+                    self.assistant.listener.forget(c.clid)
+            live = self.assistant.live
+            if live is not None and live.active and live.client.uid == uid:
+                await self.assistant.stop_live()
+        else:
+            self.privacy.discard(uid)
+        who = "de beheerder" if by_admin else "zichzelf"
+        self.db.log("info", "privacy", f"privacy {'aan' if on else 'uit'} voor {nick} (door {who})")
+
+    def _privacy_text(self, uid: str) -> str:
+        since = self.db.privacy_since(uid)
+        if since is None:
+            return ("Privacy staat uit: Johan luistert als je 'Hé Johan' zegt. Met !privacy aan doet hij niets meer met "
+                    "je stem en vergeet hij wat hij over je weet.")
+        day = datetime.fromtimestamp(since / 1000, ZoneInfo(self.cfg.timezone)).strftime("%d-%m-%Y")
+        return (f"Privacy staat aan (sinds {day}): Johan doet niets met je stem en onthoudt niets over je. "
+                "Met !privacy uit zet je het terug.")
+
+    async def _privacy_command(self, cmd) -> None:
+        """!privacy [aan|uit]: werkt altijd (ook zonder Chatcommando's en los van de UID-lijst); antwoord privé."""
+        if not cmd.uid:
+            return
+        now = time.monotonic()
+        if now - self._privacy_last.get(cmd.uid, 0) < 2:
+            return
+        self._privacy_last[cmd.uid] = now
+        arg = cmd.arg.lower()
+        if arg in ("aan", "on"):
+            await self.set_privacy(cmd.uid, True)
+            reply = ("Privacy staat aan: Johan doet niets meer met je stem en is vergeten wat hij over je wist. "
+                     "Met !privacy uit zet je het terug.")
+        elif arg in ("uit", "off"):
+            await self.set_privacy(cmd.uid, False)
+            reply = "Privacy staat uit: Johan luistert weer als je 'Hé Johan' zegt."
+        else:
+            reply = self._privacy_text(cmd.uid)
+        await self.chat_client(cmd.clid, reply)
 
     async def _private_chat(self, ev: dict) -> None:
         """Privébericht zonder '!' aan Johan: gewoon gesprek via de AI (als dat aan staat)."""
