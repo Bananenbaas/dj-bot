@@ -220,6 +220,9 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   (`static/scripts-page.js`).
 - **Pijltje over de tekst heen op mobiel** → `width: 1%` (cel zo smal mogelijk in een tabel) wordt in een
   flex-rij echt 1% breed → op mobiel `width: auto`.
+- **Willekeurig geluid door een Live-gesprek heen** (02-12-2026) → Live-audio gaat rechtstreeks naar de bridge, buiten
+  de Player om, en de opvulscripts wisten niets van een gesprek; ook hadden ze elk een eigen klok → stille momenten
+  (zie Bewuste keuzes).
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -251,6 +254,17 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   `Assistant.run_tool`). Alleen functies van scripts die aan staan worden aangeboden.
 - **Eén poort voor alle `!`-commando's**: de UID-lijst en wachttijd van Chatcommando's gelden ook voor de
   commando's van andere scripts (`Bot.command_allowed`; zonder Chatcommando's 3 s). Stemmen in een peiling niet.
+- **Stille momenten** (`Bot.wait_quiet`, `quiet_reason`): opvulling (`AMBIENT_SOURCES` = random_tts, random_sounds)
+  wacht op (1) geen gesprek (`Assistant.engaged()`: Live actief, vraag in behandeling, Johan wacht op een vraag, of
+  < 20 s na een `ai`-item in de Player), (2) de gedeelde rusttijd `quiet_gap_minutes` (de eerste die door de poort
+  komt, reserveert meteen: geen await tussen controle en `_last_ambient`), (3) optioneel stilte in Johans kanaal
+  (`quiet_wait_silence`, talk-events). Daarna max. 10 min extra, dan overslaan. `Bot.say`/`play_sound` controleren
+  vlak vóór de wachtrij nog eens (TTS kan een seconde duren). Een nieuwe vraag of een Live-start roept
+  `Bot.drop_ambient` aan: `Player.drop` haalt opvulling uit de wachtrij en breekt een lopend opvul-item af. Geplande
+  berichten wachten alleen op (1), ook nog eens vlak vóór de wachtrij (`WAIT_SOURCES`). PlayItems hebben daarvoor een
+  `source`. Speelt er na de poort toch niets (TTS mislukt, geen geluid, niemand meer in het kanaal), dan geeft het
+  script de rusttijd terug (`Bot.release_ambient`). De praatstatus wordt bij elke kanaalwissel vergeten (anders blijft
+  "er wordt gepraat" hangen als iemand pratend vertrekt). Een Live-start zet `_engaged_until` vóór de eerste await.
 - **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de
   Unraid-appdata-back-up dekt alles).
 

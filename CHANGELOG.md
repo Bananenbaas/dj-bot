@@ -7,6 +7,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Willekeurige berichten en geluiden kwamen soms dwars door een gesprek met Johan heen (in de gespreksmodus zelfs
+  door zijn antwoord heen), en de twee scripts kwamen soms vlak na elkaar. Ze wachten nu tot een gesprek met Johan
+  voorbij is, een lopend bericht of geluid stopt zodra iemand Johan aanspreekt, en ze delen één rusttijd. Geplande
+  berichten wachten ook tot het gesprek klaar is.
 - De Unraid-templates zetten nu `--restart unless-stopped`. Zonder herstartregel bleef de connector uit nadat
   hij zichzelf had afgesloten (na een minuut zonder verbinding met de TeamSpeak-server). Bestaande containers:
   zie README (Extra Parameters).
@@ -29,6 +33,8 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- *Instellingen → Stille momenten*: rusttijd tussen willekeurige berichten en geluiden (standaard 10 minuten, 0 = uit)
+  en "wachten tot er even niemand praat" (standaard aan).
 - Pagina **Scripts**: uitklapblokken **Aan** en **Uit** (een script schuift direct mee bij aan/uit), en een
   eigen volgorde: na het ontgrendelen met het slotje sleep je scripts aan het pijltje links (muis, touch of
   pijltjestoetsen). De volgorde wordt opgeslagen (`script_order`); nieuwe scripts komen achteraan.

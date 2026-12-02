@@ -327,7 +327,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         return {
             "values": {k: bot.setting(k) for k in ("tts_provider", "tts_voice", "tts_lang", "tts_volume",
                                                    "sound_volume", "nickname", "home_channel", "home_password",
-                                                   "home_mode", "backup_enabled", "backup_keep")},
+                                                   "home_mode", "backup_enabled", "backup_keep",
+                                                   "quiet_gap_minutes", "quiet_wait_silence")},
             "backups": backup.listing(cfg.data_dir),
             "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
             "home_modes": HOME_MODES,
@@ -375,6 +376,9 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         raw_keep = str(form.get("backup_keep", "")).strip()
         if not raw_keep.isdigit() or not 1 <= int(raw_keep) <= 90:
             errors["backup_keep"] = "tussen 1 en 90"
+        raw_gap = str(form.get("quiet_gap_minutes", "")).strip()
+        if not raw_gap.isdigit() or not 0 <= int(raw_gap) <= 240:
+            errors["quiet_gap_minutes"] = "tussen 0 en 240"
         if errors:
             return render(request, "settings.html", status=400, errors=errors, **settings_ctx())
         home_changed = home != bot.setting("home_channel")
@@ -383,6 +387,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         db.set_setting("home_mode", home_mode)
         db.set_setting("backup_enabled", form.get("backup_enabled") == "on")
         db.set_setting("backup_keep", int(raw_keep))
+        db.set_setting("quiet_gap_minutes", int(raw_gap))
+        db.set_setting("quiet_wait_silence", form.get("quiet_wait_silence") == "on")
         if home_changed:
             await bot.go_home()
         db.set_setting("tts_provider", provider)

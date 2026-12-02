@@ -498,6 +498,7 @@ class Scheduled(Script):
     ]
 
     async def start(self):
+        self._order = asyncio.Lock()  # twee regels op dezelfde tijd: na elkaar, niet door elkaar
         self.spawn(self._loop())
 
     def _sound(self, title: str) -> str | None:
@@ -508,15 +509,19 @@ class Scheduled(Script):
     async def _run(self, row: dict) -> None:
         if self.s["only_with_listeners"] and not self.bot.has_listeners():
             return
-        sound = (row.get("sound") or "").strip()
-        if sound:
-            sid = self._sound(sound)
-            if sid:
-                await self.bot.play_sound(sid, source=self.id)
-            else:
-                self.bot.db.log("warning", self.id, f"geluid '{sound}' niet gevonden")
-        if (row.get("text") or "").strip():
-            await self.bot.say(row["text"], source=self.id)
+        # Niet door een gesprek met Johan heen; wel op tijd, dus geen rusttijd of wachten op stilte.
+        if not await self.bot.wait_quiet(self.id, ambient=False):
+            return
+        async with self._order:
+            sound = (row.get("sound") or "").strip()
+            if sound:
+                sid = self._sound(sound)
+                if sid:
+                    await self.bot.play_sound(sid, source=self.id)
+                else:
+                    self.bot.db.log("warning", self.id, f"geluid '{sound}' niet gevonden")
+            if (row.get("text") or "").strip():
+                await self.bot.say(row["text"], source=self.id)
 
     @classmethod
     def validate(cls, settings: dict) -> dict[str, str]:
@@ -535,7 +540,7 @@ class Scheduled(Script):
                 if row.get("time") == hm and day_matches(row.get("days") or "daily", now.weekday()) \
                         and stamp not in done:
                     done.add(stamp)
-                    await self._run(row)
+                    self.spawn(self._run(row))
             for stamp in [s for s in done if not s.startswith(str(now.date()))]:
                 done.discard(stamp)
             await asyncio.sleep(20)

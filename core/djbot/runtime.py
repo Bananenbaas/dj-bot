@@ -32,7 +32,16 @@ DEFAULT_SETTINGS = {
     "home_mode": "when_alone",
     "backup_enabled": True,
     "backup_keep": 7,
+    "quiet_gap_minutes": 10,
+    "quiet_wait_silence": True,
 }
+
+# Opvulling voor stille momenten: wacht op een rustig moment, deelt één rusttijd en wijkt voor een gesprek met Johan.
+AMBIENT_SOURCES = {"random_tts", "random_sounds"}
+WAIT_SOURCES = {"schedule"}  # wachten (niet overslaan) als er net een gesprek begon
+QUIET_SILENCE_S = 5
+QUIET_MAX_WAIT_S = 600
+QUIET_POLL_S = 5
 
 HOME_MODES = [
     ("always", "Altijd direct terug als de bot verplaatst wordt"),
@@ -75,6 +84,10 @@ class Bot:
         self._tasks: list[asyncio.Task] = []
         self._handlers: set[asyncio.Task] = set()
         self._command_last: dict[str, float] = {}  # uid -> laatste !-commando (scripts buiten Chatcommando's)
+        self._talking: set[int] = set()
+        self._last_talk: dict[int, float] = {}  # clid -> laatste begin/einde van spraak
+        self._last_ambient = 0.0  # monotonic: laatste willekeurige bericht of geluid
+        self._ambient_prev = 0.0
         self._moved_by_me: dict[int, float] = {}  # clid -> tijdstip waarop Johan die client verplaatste
 
     # --- instellingen ---
@@ -292,7 +305,9 @@ class Bot:
                        "i_channel_subscribe_power (bijv. 75)")
             self.db.log(level, "ts", msg)
         elif kind == "talk":
-            self.assistant.listener.on_talk(int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0)
+            clid, talking = int(ev.get("clid", 0)), int(ev.get("talking", 0)) != 0
+            self._note_talk(clid, talking)
+            self.assistant.listener.on_talk(clid, talking)
         elif kind == "text":
             self._dispatch("on_text", ev)
             if int(ev.get("mode", 0)) == TEXT_PRIVATE:
@@ -337,6 +352,11 @@ class Bot:
         )
         if clid != self.state.me and to_ch:
             self.db.seen_person(client.uid, client.nick)
+        # Bij een kanaalwissel komt er geen 'talk 0' meer; anders blijft "er wordt gepraat" hangen.
+        if clid == self.state.me:
+            self._talking.clear()
+        else:
+            self._talking.discard(clid)
         if to_ch == 0:
             self.state.clients.pop(clid, None)
             self.assistant.listener.forget(clid)
@@ -426,8 +446,13 @@ class Bot:
             self.db.log("error", source, f"TTS mislukt: {exc!r}")
             return None
         vol = self.setting("tts_volume") if volume is None else volume
+        if source in AMBIENT_SOURCES and self.assistant.engaged():
+            self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
+            return None
+        if source in WAIT_SOURCES and self.assistant.engaged() and not await self.wait_quiet(source, ambient=False):
+            return None
         self.db.log("info", source, f"zegt: {text}")
-        return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}")
+        return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}", source)
 
     async def play_sound(self, sound_id: str, volume: int | None = None, source: str = "web") -> audio.PlayItem | None:
         row = self.db.get_sound(sound_id)
@@ -439,8 +464,74 @@ class Bot:
             self.db.log("error", source, f"geluid {row['title']} niet leesbaar: {exc!r}")
             return None
         vol = self.setting("sound_volume") if volume is None else volume
+        if source in AMBIENT_SOURCES and self.assistant.engaged():
+            self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
+            return None
+        if source in WAIT_SOURCES and self.assistant.engaged() and not await self.wait_quiet(source, ambient=False):
+            return None
         self.db.log("info", source, f"speelt geluid: {row['title']}")
-        return self.player.enqueue(audio.apply_volume(pcm, vol), f"sound:{row['title']}")
+        return self.player.enqueue(audio.apply_volume(pcm, vol), f"sound:{row['title']}", source)
+
+    # --- stille momenten ---
+
+    async def drop_ambient(self) -> None:
+        """Iemand begint tegen Johan te praten: lopende of wachtende opvulling weg."""
+        if await self.player.drop(AMBIENT_SOURCES):
+            self.db.log("info", "ai", "willekeurig bericht/geluid afgebroken voor het gesprek")
+
+    def _note_talk(self, clid: int, talking: bool) -> None:
+        if clid == self.state.me:
+            return
+        now = time.monotonic()
+        if talking:
+            self._talking.add(clid)
+        else:
+            self._talking.discard(clid)
+        self._last_talk[clid] = now
+        if len(self._last_talk) > 200:
+            self._last_talk = {c: t for c, t in self._last_talk.items() if now - t < 60}
+
+    def _channel_talk(self) -> tuple[bool, float]:
+        """(praat er nu iemand in Johans kanaal, seconden sinds de laatste spraak daar)."""
+        here = {c.clid for c in self.listeners()}
+        talking = bool(self._talking & here)
+        last = max((t for c, t in self._last_talk.items() if c in here), default=0.0)
+        return talking, time.monotonic() - last
+
+    def quiet_reason(self, ambient: bool = True) -> str | None:
+        """Waarom het nu geen goed moment is, of None."""
+        if self.assistant.engaged():
+            return "gesprek met Johan"
+        if not ambient:
+            return None
+        gap = int(self.setting("quiet_gap_minutes") or 0) * 60
+        if gap and self._last_ambient and time.monotonic() - self._last_ambient < gap:
+            return "rusttijd na het vorige bericht of geluid"
+        if self.setting("quiet_wait_silence"):
+            talking, since = self._channel_talk()
+            if talking or since < QUIET_SILENCE_S:
+                return "er wordt gepraat"
+        return None
+
+    def release_ambient(self) -> None:
+        """Er speelde toch niets (geen geluid, TTS mislukt, gesprek begon): rusttijd niet verbruiken."""
+        self._last_ambient = self._ambient_prev
+
+    async def wait_quiet(self, source: str, ambient: bool = True) -> bool:
+        """Wacht op een geschikt moment. Opvulling (ambient) reserveert meteen de gedeelde rusttijd, zodat
+        willekeurige berichten en geluiden niet vlak na elkaar komen."""
+        gap = int(self.setting("quiet_gap_minutes") or 0) * 60 if ambient else 0
+        deadline = time.monotonic() + QUIET_MAX_WAIT_S + gap  # rusttijd uitzitten, daarna max. 10 min op een stil moment
+        while True:
+            reason = self.quiet_reason(ambient)
+            if reason is None:
+                if ambient:
+                    self._ambient_prev, self._last_ambient = self._last_ambient, time.monotonic()
+                return True
+            if time.monotonic() > deadline:
+                self.db.log("info", source, f"overgeslagen: {reason}")
+                return False
+            await asyncio.sleep(QUIET_POLL_S)
 
     async def move(self, channel: int, password: str = "") -> None:
         await self.bridge.command("move", channel, password)

@@ -131,7 +131,12 @@ class RandomTTS(Script):
                 continue
             if self.s["only_with_listeners"] and not self.bot.has_listeners():
                 continue
-            await self.bot.say(random.choice(self.s["messages"]), source=self.id)
+            if not await self.bot.wait_quiet(self.id):
+                continue
+            # Het wachten kan lang duren: is er nog iemand?
+            if (self.s["only_with_listeners"] and not self.bot.has_listeners()) or \
+                    not await self.bot.say(random.choice(self.s["messages"]), source=self.id):
+                self.bot.release_ambient()
 
 
 class RandomSounds(Script):
@@ -166,9 +171,14 @@ class RandomSounds(Script):
             await asyncio.sleep(minutes * 60)
             if self.s["only_with_listeners"] and not self.bot.has_listeners():
                 continue
+            if not any(self.bot.db.get_sound(s) for s in self.s["sounds"]):
+                continue  # geen (bestaande) geluiden: geen rusttijd verbruiken
+            if not await self.bot.wait_quiet(self.id):
+                continue
             sound = self.pick()
-            if sound:
-                await self.bot.play_sound(sound, volume=self.s["volume"], source=self.id)
+            if (self.s["only_with_listeners"] and not self.bot.has_listeners()) or not sound or \
+                    not await self.bot.play_sound(sound, volume=self.s["volume"], source=self.id):
+                self.bot.release_ambient()
 
 
 DAYS = [("monday", "Maandag"), ("tuesday", "Dinsdag"), ("wednesday", "Woensdag"), ("thursday", "Donderdag"),

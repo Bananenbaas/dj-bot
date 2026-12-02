@@ -61,6 +61,18 @@
     <label for="sound_volume">Geluiden (0-100)</label>
     <input id="sound_volume" name="sound_volume" type="number" min="0" max="100" value="{{ values.sound_volume }}" required>
   </div>
+  <h2>Stille momenten</h2>
+  <p class="help">Voor de scripts Willekeurige berichten en Willekeurige geluiden. Tijdens een gesprek met Johan (en tot 20 seconden erna) komen ze nooit; een bericht of geluid dat al speelt, stopt zodra iemand Johan aanspreekt.</p>
+  <div class="field {% if errors.quiet_gap_minutes %}has-error{% endif %}">
+    <label for="quiet_gap_minutes">Rusttijd tussen willekeurige berichten en geluiden (minuten)</label>
+    <input id="quiet_gap_minutes" name="quiet_gap_minutes" type="number" min="0" max="240" value="{{ values.quiet_gap_minutes }}" required>
+    <p class="help">Geldt voor beide scripts samen, zodat ze niet vlak na elkaar komen. 0 = geen rusttijd.</p>
+    {% if errors.quiet_gap_minutes %}<p class="help error">{{ errors.quiet_gap_minutes }}</p>{% endif %}
+  </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="quiet_wait_silence" {% if values.quiet_wait_silence %}checked{% endif %}> Wachten tot er even niemand praat in Johans kanaal</label>
+    <p class="help">Johan wacht dan tot het een paar seconden stil is. Lukt dat niet binnen 10 minuten, dan slaat hij die keer over.</p>
+  </div>
   <h2>Back-up</h2>
   <div class="field">
     <label class="check"><input type="checkbox" name="backup_enabled" {% if values.backup_enabled %}checked{% endif %}> Elke dag automatisch een back-up van de database</label>

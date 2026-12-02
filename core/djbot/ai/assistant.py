@@ -51,6 +51,8 @@ AI_DEFAULTS = {
 }
 
 HISTORY_TURNS = 6
+ENGAGED_GUARD_S = 120  # max. zolang een vraag in behandeling is
+ENGAGED_AFTER_S = 20  # na het antwoord nog even geen opvulling (vervolgvraag)
 HISTORY_TTL_S = 300
 DAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
 MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september",
@@ -72,6 +74,7 @@ class Assistant:
         self._busy = asyncio.Lock()
         self.last_error: tuple[float, str] | None = None
         self.live: LiveSession | None = None
+        self._engaged_until = 0.0  # monotonic: tot dan geldt Johan als in gesprek (vraag in behandeling)
         self.listener.route_voice = self._route_voice
         self.listener.route_end = self._route_end
 
@@ -407,6 +410,8 @@ class Assistant:
         self.last_use[client.uid] = time.monotonic()
         self._count()
         self.bot.stat(client.uid, "ai")
+        self._engaged_until = time.monotonic() + ENGAGED_GUARD_S  # vóór de await: anders glipt er opvulling tussen
+        await self.bot.drop_ambient()
         people_text, ids = self._people(client)
         session = LiveSession(
             self.bot, client, key, self.setting("ai_live_model"), self.setting("ai_live_voice"),
@@ -426,6 +431,15 @@ class Assistant:
     def _live_ended(self, session: LiveSession) -> None:
         if self.live is session:
             self.live = None
+            self._engaged_until = time.monotonic() + ENGAGED_AFTER_S
+
+    def engaged(self) -> bool:
+        """Is er een gesprek met Johan bezig (of net afgelopen)? Dan wacht opvulling (willekeurige berichten e.d.)."""
+        now = time.monotonic()
+        if (self.live is not None and self.live.active) or now < self._engaged_until or self.listener.armed():
+            return True
+        player = self.bot.player
+        return player.has_source("ai") or now - player.finished.get("ai", float("-inf")) < ENGAGED_AFTER_S
 
     async def stop_live(self) -> None:
         if self.live is not None:
@@ -453,13 +467,19 @@ class Assistant:
         if reason:
             self.bot.db.log("info", "ai", f"vraag van {client.nick} genegeerd: {reason}")
             return
+        self._engaged_until = time.monotonic() + ENGAGED_GUARD_S
+        await self.bot.drop_ambient()
         if det.kind == "wake_only":
             self.listener.arm(det.clid)
+            self._engaged_until = time.monotonic() + ENGAGED_AFTER_S
             ack = self.setting("ai_ack")
             if ack:
                 await self.bot.say(ack, source="ai")
             return
-        result = await self.answer(client, wav=wav_bytes(det.pcm16k), followup=det.kind == "followup")
+        try:
+            result = await self.answer(client, wav=wav_bytes(det.pcm16k), followup=det.kind == "followup")
+        finally:
+            self._engaged_until = time.monotonic() + ENGAGED_AFTER_S
         if det.kind == "followup" and result is not None and not result["heard"]:
             # Alleen geluid na "Hé Johan": blijf luisteren naar de echte vraag.
             self.listener.arm(det.clid)

@@ -126,6 +126,20 @@ De volgorde pas je zelf aan, zoals op de Docker-pagina van Unraid:
 3. Klik op **Volgorde vastzetten**. De volgorde is na elke verplaatsing al opgeslagen; het slotje voorkomt
    alleen dat je per ongeluk iets versleept.
 
+## Stille momenten
+
+*Willekeurige berichten* en *Willekeurige geluiden* zijn op elkaar en op Johan afgestemd:
+
+- **Nooit tijdens een gesprek met Johan.** Van "Hé Johan" tot 20 seconden na het antwoord (en in de gespreksmodus
+  het hele gesprek) wachten ze. Speelt er al iets als iemand Johan aanspreekt, dan stopt het. Ook *Geplande
+  berichten* wachten tot het gesprek klaar is.
+- **Gedeelde rusttijd** (*Instellingen → Stille momenten*, standaard 10 minuten): na een willekeurig bericht óf
+  geluid komt er zolang niets willekeurigs.
+- **Wachten tot het stil is** (standaard aan): pas als er een paar seconden niemand in Johans kanaal praat.
+
+Lukt het niet binnen 10 minuten na de rusttijd, dan slaat Johan die keer over (zie het logboek) en kiest het script
+een nieuw moment.
+
 ## Chatcommando's
 
 Zet onder **Scripts** het script "Chatcommando's" aan. Daarna werken in de kanaalchat (of als privébericht

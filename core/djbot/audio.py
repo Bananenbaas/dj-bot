@@ -95,6 +95,7 @@ def duration_ms(pcm: bytes) -> int:
 class PlayItem:
     pcm: bytes
     label: str
+    source: str = ""
     done: asyncio.Event = field(default_factory=asyncio.Event)
 
 
@@ -107,16 +108,48 @@ class Player:
         self.queue: asyncio.Queue[PlayItem] = asyncio.Queue()
         self.current: PlayItem | None = None
         self._skip = asyncio.Event()
+        self._waiting: dict[str, int] = {}  # bron -> aantal items in de wachtrij
+        self.finished: dict[str, float] = {}  # bron -> monotonic einde van het laatste item
 
-    def enqueue(self, pcm: bytes, label: str) -> PlayItem:
-        item = PlayItem(pcm, label)
+    def enqueue(self, pcm: bytes, label: str, source: str = "") -> PlayItem:
+        item = PlayItem(pcm, label, source)
         self.queue.put_nowait(item)
+        self._waiting[source] = self._waiting.get(source, 0) + 1
         return item
+
+    def _dequeued(self, item: PlayItem) -> None:
+        self._waiting[item.source] = max(0, self._waiting.get(item.source, 0) - 1)
+
+    def has_source(self, source: str) -> bool:
+        """Speelt of wacht er iets van deze bron?"""
+        return (self.current is not None and self.current.source == source) or self._waiting.get(source, 0) > 0
+
+    async def drop(self, sources: set[str]) -> int:
+        """Haalt items van deze bronnen uit de wachtrij en breekt het lopende item af als het daarvan is."""
+        keep, dropped = [], 0
+        while not self.queue.empty():
+            item = self.queue.get_nowait()
+            self._dequeued(item)
+            if item.source in sources:
+                item.done.set()
+                dropped += 1
+            else:
+                keep.append(item)
+        for item in keep:
+            self.queue.put_nowait(item)
+            self._waiting[item.source] = self._waiting.get(item.source, 0) + 1
+        if self.current is not None and self.current.source in sources:
+            dropped += 1
+            self._skip.set()
+            await self.bridge.clear_audio()
+        return dropped
 
     async def stop(self, clear_queue: bool = True) -> None:
         if clear_queue:
             while not self.queue.empty():
-                self.queue.get_nowait().done.set()
+                item = self.queue.get_nowait()
+                self._dequeued(item)
+                item.done.set()
         self._skip.set()
         await self.bridge.clear_audio()
 
@@ -127,6 +160,7 @@ class Player:
     async def run(self) -> None:
         while True:
             item = await self.queue.get()
+            self._dequeued(item)
             self.current = item
             self._skip.clear()
             try:
@@ -135,6 +169,8 @@ class Player:
                 log.exception("playback of %s failed", item.label)
             finally:
                 self.current = None
+                if item.source:
+                    self.finished[item.source] = time.monotonic()
                 item.done.set()
 
     async def _stream(self, item: PlayItem) -> None:

@@ -98,6 +98,11 @@ class Listener:
         if not enabled:
             self.speakers.clear()
 
+    def armed(self) -> bool:
+        """Wacht Johan nog op een vraag (na een kaal "Hé Johan")?"""
+        now = time.monotonic()
+        return any(sp.armed_until > now for sp in self.speakers.values())
+
     def arm(self, clid: int) -> None:
         self.speakers.setdefault(clid, Speaker()).armed_until = time.monotonic() + ARMED_S
 
