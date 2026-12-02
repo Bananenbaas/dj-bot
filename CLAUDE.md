@@ -259,10 +259,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   < 20 s na een `ai`-item in de Player), (2) de gedeelde rusttijd `quiet_gap_minutes` (de eerste die door de poort
   komt, reserveert meteen: geen await tussen controle en `_last_ambient`), (3) optioneel stilte in Johans kanaal
   (`quiet_wait_silence`, talk-events). Daarna max. 10 min extra, dan overslaan. `Bot.say`/`play_sound` controleren
-  vlak vóór de wachtrij nog eens (TTS kan een seconde duren). Een nieuwe vraag of een Live-start roept
+  vlak vóór de wachtrij nog eens (TTS kan een seconde duren). Alle andere bronnen behalve `NO_WAIT_SOURCES`
+  (`ai`, `web`) wachten daar op het einde van een gesprek (`_wait_for_conversation`) en spelen daarna alsnog, ook na
+  de 10 minuten (een timer mag niet verloren gaan). Een nieuwe vraag of een Live-start roept
   `Bot.drop_ambient` aan: `Player.drop` haalt opvulling uit de wachtrij en breekt een lopend opvul-item af. Geplande
-  berichten wachten alleen op (1), ook nog eens vlak vóór de wachtrij (`WAIT_SOURCES`). PlayItems hebben daarvoor een
-  `source`. Speelt er na de poort toch niets (TTS mislukt, geen geluid, niemand meer in het kanaal), dan geeft het
+  berichten wachten alleen op (1). PlayItems hebben daarvoor een `source`. Speelt er na de poort toch niets (TTS mislukt, geen geluid, niemand meer in het kanaal), dan geeft het
   script de rusttijd terug (`Bot.release_ambient`). De praatstatus wordt bij elke kanaalwissel vergeten (anders blijft
   "er wordt gepraat" hangen als iemand pratend vertrekt). Een Live-start zet `_engaged_until` vóór de eerste await.
 - **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de

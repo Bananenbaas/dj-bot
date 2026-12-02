@@ -38,7 +38,9 @@ DEFAULT_SETTINGS = {
 
 # Opvulling voor stille momenten: wacht op een rustig moment, deelt één rusttijd en wijkt voor een gesprek met Johan.
 AMBIENT_SOURCES = {"random_tts", "random_sounds"}
-WAIT_SOURCES = {"schedule"}  # wachten (niet overslaan) als er net een gesprek begon
+# Johan zelf en de beheerder (testknoppen) wachten nooit; al het andere (welkom, timers, ...) wacht op het einde van een
+# gesprek en speelt daarna alsnog (niet overslaan: een timer mag niet verloren gaan).
+NO_WAIT_SOURCES = {"ai", "web"}
 QUIET_SILENCE_S = 5
 QUIET_MAX_WAIT_S = 600
 QUIET_POLL_S = 5
@@ -449,8 +451,7 @@ class Bot:
         if source in AMBIENT_SOURCES and self.assistant.engaged():
             self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
             return None
-        if source in WAIT_SOURCES and self.assistant.engaged() and not await self.wait_quiet(source, ambient=False):
-            return None
+        await self._wait_for_conversation(source)
         self.db.log("info", source, f"zegt: {text}")
         return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}", source)
 
@@ -467,8 +468,7 @@ class Bot:
         if source in AMBIENT_SOURCES and self.assistant.engaged():
             self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
             return None
-        if source in WAIT_SOURCES and self.assistant.engaged() and not await self.wait_quiet(source, ambient=False):
-            return None
+        await self._wait_for_conversation(source)
         self.db.log("info", source, f"speelt geluid: {row['title']}")
         return self.player.enqueue(audio.apply_volume(pcm, vol), f"sound:{row['title']}", source)
 
@@ -517,7 +517,14 @@ class Bot:
         """Er speelde toch niets (geen geluid, TTS mislukt, gesprek begon): rusttijd niet verbruiken."""
         self._last_ambient = self._ambient_prev
 
-    async def wait_quiet(self, source: str, ambient: bool = True) -> bool:
+    async def _wait_for_conversation(self, source: str) -> None:
+        """Vlak vóór de wachtrij (zonder await daarna): niet door een gesprek met Johan heen praten."""
+        if source in NO_WAIT_SOURCES or source in AMBIENT_SOURCES or not self.assistant.engaged():
+            return
+        if not await self.wait_quiet(source, ambient=False, skip=False):
+            self.db.log("info", source, "gesprek duurt lang: speelt toch")
+
+    async def wait_quiet(self, source: str, ambient: bool = True, skip: bool = True) -> bool:
         """Wacht op een geschikt moment. Opvulling (ambient) reserveert meteen de gedeelde rusttijd, zodat
         willekeurige berichten en geluiden niet vlak na elkaar komen."""
         gap = int(self.setting("quiet_gap_minutes") or 0) * 60 if ambient else 0
@@ -529,7 +536,8 @@ class Bot:
                     self._ambient_prev, self._last_ambient = self._last_ambient, time.monotonic()
                 return True
             if time.monotonic() > deadline:
-                self.db.log("info", source, f"overgeslagen: {reason}")
+                if skip:
+                    self.db.log("info", source, f"overgeslagen: {reason}")
                 return False
             await asyncio.sleep(QUIET_POLL_S)
 

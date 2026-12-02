@@ -9,8 +9,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ### Opgelost
 - Willekeurige berichten en geluiden kwamen soms dwars door een gesprek met Johan heen (in de gespreksmodus zelfs
   door zijn antwoord heen), en de twee scripts kwamen soms vlak na elkaar. Ze wachten nu tot een gesprek met Johan
-  voorbij is, een lopend bericht of geluid stopt zodra iemand Johan aanspreekt, en ze delen één rusttijd. Geplande
-  berichten wachten ook tot het gesprek klaar is.
+  voorbij is, een lopend bericht of geluid stopt zodra iemand Johan aanspreekt, en ze delen één rusttijd.
+- Welkom, doei, timers, AFK- en Twitch-meldingen en de andere scripts praatten in de gespreksmodus door Johans
+  antwoord heen. Ze wachten nu tot het gesprek klaar is en komen dan alsnog (na 10 minuten toch).
 - De Unraid-templates zetten nu `--restart unless-stopped`. Zonder herstartregel bleef de connector uit nadat
   hij zichzelf had afgesloten (na een minuut zonder verbinding met de TeamSpeak-server). Bestaande containers:
   zie README (Extra Parameters).

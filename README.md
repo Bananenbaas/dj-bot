@@ -131,8 +131,10 @@ De volgorde pas je zelf aan, zoals op de Docker-pagina van Unraid:
 *Willekeurige berichten* en *Willekeurige geluiden* zijn op elkaar en op Johan afgestemd:
 
 - **Nooit tijdens een gesprek met Johan.** Van "Hé Johan" tot 20 seconden na het antwoord (en in de gespreksmodus
-  het hele gesprek) wachten ze. Speelt er al iets als iemand Johan aanspreekt, dan stopt het. Ook *Geplande
-  berichten* wachten tot het gesprek klaar is.
+  het hele gesprek) wachten ze. Speelt er al iets als iemand Johan aanspreekt, dan stopt het.
+- **De andere scripts wachten ook** (welkom, doei, timers, AFK- en Twitch-meldingen, geplande berichten, peilingen,
+  ...): ze praten niet door een gesprek met Johan heen, maar komen daarna alsnog. Duurt een gesprek langer dan
+  10 minuten, dan speelt het toch. Knoppen in de GUI (testen, geluid afspelen) wachten niet.
 - **Gedeelde rusttijd** (*Instellingen → Stille momenten*, standaard 10 minuten): na een willekeurig bericht óf
   geluid komt er zolang niets willekeurigs.
 - **Wachten tot het stil is** (standaard aan): pas als er een paar seconden niemand in Johans kanaal praat.

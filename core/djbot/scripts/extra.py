@@ -509,9 +509,6 @@ class Scheduled(Script):
     async def _run(self, row: dict) -> None:
         if self.s["only_with_listeners"] and not self.bot.has_listeners():
             return
-        # Niet door een gesprek met Johan heen; wel op tijd, dus geen rusttijd of wachten op stilte.
-        if not await self.bot.wait_quiet(self.id, ambient=False):
-            return
         async with self._order:
             sound = (row.get("sound") or "").strip()
             if sound:
