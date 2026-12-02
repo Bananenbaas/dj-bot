@@ -53,6 +53,12 @@ en gebruiken named volumes, dus er zijn geen extra rechten nodig.
 
 Updaten gaat via Unraid's eigen **Check for Updates**.
 
+De templates zetten de herstartregel `--restart unless-stopped` (bij **Extra Parameters**). Die is nodig: verliest
+de connector langer dan een minuut de verbinding met de TeamSpeak-server, dan stopt hij bewust, zodat Docker hem
+vers opnieuw start. Container aangemaakt met een oudere template? Ga naar **Edit**, schakel rechtsboven naar
+**Advanced View**, vul bij **Extra Parameters** `--restart unless-stopped` in en klik **Apply**. Doe dat bij
+beide containers.
+
 Geen icoontje bij een bestaande container? Ga naar **Edit** van de container, schakel rechtsboven naar
 **Advanced View** en vul bij **Icon URL** in:
 `https://raw.githubusercontent.com/Bananenbaas/dj-bot/main/deploy/unraid/icons/dj-bot.png`

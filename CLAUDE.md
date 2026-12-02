@@ -209,6 +209,10 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   in de wisselnacht = 2 uur) → duur in UTC, alleen tijdstippen (`21:30`) lokaal.
 - **Tabel met een keuzelijst-kolom bewaarde lege rijen** → een select heeft altijd een waarde; `parse_form` telt
   select-kolommen niet mee bij het weglaten van lege rijen.
+- **Connector bleef uit na een korte storing (Unraid, 02-12-2026)** → na een ping-timeout hing het opnieuw
+  verbinden, de watchdog sloot de client na 60 s bewust af, maar de Unraid-templates hadden geen herstartregel
+  (compose wel) → `--restart unless-stopped` in `ExtraParams` van beide templates. Bestaande containers krijgen
+  dat niet vanzelf: met de hand bij Extra Parameters invullen.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

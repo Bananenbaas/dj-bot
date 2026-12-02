@@ -7,6 +7,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- De Unraid-templates zetten nu `--restart unless-stopped`. Zonder herstartregel bleef de connector uit nadat
+  hij zichzelf had afgesloten (na een minuut zonder verbinding met de TeamSpeak-server). Bestaande containers:
+  zie README (Extra Parameters).
 - Na een herstart van de connector reageerde Johan op niemand (geen "Hé Johan", geen AFK), terwijl hij bij
   iedereen in het kanaal zat: wie al in zijn standaardkanaal zat, kwam niet bij de core aan. `connector-ts`
   geeft dat nu door (`visible`), en de core haalt de lijst opnieuw op na een eigen verhuizing of bij een
