@@ -29,6 +29,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- Pagina **Scripts**: uitklapblokken **Aan** en **Uit** (een script schuift direct mee bij aan/uit), en een
+  eigen volgorde: na het ontgrendelen met het slotje sleep je scripts aan het pijltje links (muis, touch of
+  pijltjestoetsen). De volgorde wordt opgeslagen (`script_order`); nieuwe scripts komen achteraan.
 - Script **Timers en herinneringen**: `!timer 20 pizza`, `!timer 21:30 raid`, `!timers`, `!timer weg`, of "Hé Johan,
   herinner me over tien minuten …". Johan zegt het hardop (in zijn kanaal) en port je; bewaard bij een herstart,
   gemiste herinneringen komen bij binnenkomst.

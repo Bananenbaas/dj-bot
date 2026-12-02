@@ -113,6 +113,19 @@ Verschillen met SinusBot:
 - *Willekeurige berichten* en *Willekeurige geluiden* hebben een nieuwe optie: "alleen als er
   iemand in het kanaal is". Na de import staat die uit, net als bij SinusBot.
 
+## Scripts in de GUI
+
+Op de pagina **Scripts** staan twee uitklapblokken: **Aan** en **Uit**. Zet je een script aan of uit, dan
+schuift het meteen naar het andere blok. Je browser onthoudt welke blokken open staan.
+
+De volgorde pas je zelf aan, zoals op de Docker-pagina van Unraid:
+
+1. Klik rechtsboven op **Volgorde aanpassen** (het slotje).
+2. Sleep een script aan het pijltje links naar een andere plek. Met het toetsenbord: Tab naar het pijltje, dan
+   pijltje omhoog of omlaag.
+3. Klik op **Volgorde vastzetten**. De volgorde is na elke verplaatsing al opgeslagen; het slotje voorkomt
+   alleen dat je per ongeluk iets versleept.
+
 ## Chatcommando's
 
 Zet onder **Scripts** het script "Chatcommando's" aan. Daarna werken in de kanaalchat (of als privébericht

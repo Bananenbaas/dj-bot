@@ -1,4 +1,4 @@
-<button class="toggle {% if enabled %}on{% endif %}" hx-post="/scripts/{{ cls.id }}/toggle" hx-swap="outerHTML"
+<button class="toggle {% if enabled %}on{% endif %}" hx-post="/scripts/{{ cls.id }}/toggle" hx-target="#script-groups" hx-swap="innerHTML"
         aria-pressed="{{ 'true' if enabled else 'false' }}" aria-label="{{ cls.name }} {{ 'uitzetten' if enabled else 'aanzetten' }}">
   {{ "Aan" if enabled else "Uit" }}
 </button>

@@ -29,6 +29,8 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                       opvolgers), extra.py (timers, teams/willekeur, weer/wiki, geplande berichten, peilingen,
                       statistieken). Een script kan `tools` (AI-functies), `commands()` (!help) en `claims_text`
                       (privébericht niet naar de AI-chat) hebben
+  djbot/static/scripts-page.js   pagina Scripts: uitklapstand (localStorage), slotje, slepen/pijltjestoetsen →
+                      POST /scripts/order (setting `script_order`; onbekende ids weg, nieuwe achteraan)
   djbot/info.py       Open-Meteo (geocoding + verwachting, 15 min cache) en Wikipedia (zoeken + samenvatting)
   djbot/backup.py     dagelijkse back-up via de SQLite-backup-API → /data/backups (tmp + integrity_check + rename),
                       terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
@@ -213,6 +215,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   verbinden, de watchdog sloot de client na 60 s bewust af, maar de Unraid-templates hadden geen herstartregel
   (compose wel) → `--restart unless-stopped` in `ExtraParams` van beide templates. Bestaande containers krijgen
   dat niet vanzelf: met de hand bij Extra Parameters invullen.
+- **Slepen werkte niet op de telefoon** → HTML5 drag-and-drop werkt niet met touch → eigen slepen met
+  pointer-events op het pijltje (`touch-action: none`, `setPointerCapture`) en meescrollen bij de schermrand
+  (`static/scripts-page.js`).
+- **Pijltje over de tekst heen op mobiel** → `width: 1%` (cel zo smal mogelijk in een tabel) wordt in een
+  flex-rij echt 1% breed → op mobiel `width: auto`.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

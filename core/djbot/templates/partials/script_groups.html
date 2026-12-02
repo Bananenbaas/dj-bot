@@ -1,0 +1,22 @@
+{% for group, title, rows, empty in [("on", "Aan", on, "Er staan nog geen scripts aan."), ("off", "Uit", off, "Alle scripts staan aan.")] %}
+<details class="script-group" data-group="{{ group }}" {% if group == "on" %}open{% endif %}>
+  <summary>{{ title }} <span class="muted">({{ rows|length }})</span></summary>
+  {% if rows %}
+  <table class="list scripts">
+    <thead><tr><th scope="col" class="grip-cell"><span class="sr-only">Volgorde</span></th><th scope="col">Script</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Acties</span></th></tr></thead>
+    <tbody>
+    {% for cls in rows %}{% set enabled = group == "on" %}
+      <tr data-id="{{ cls.id }}" data-name="{{ cls.name }}">
+        <td class="grip-cell"><button type="button" class="grip" aria-label="{{ cls.name }} verplaatsen: slepen of pijltjestoetsen"><svg class="icon"><use href="#i-move"/></svg></button></td>
+        <td><strong>{{ cls.name }}</strong><br><span class="muted">{{ cls.description }}</span></td>
+        <td>{% include "partials/toggle.html" %}</td>
+        <td><a class="button" href="/scripts/{{ cls.id }}"><svg class="icon"><use href="#i-settings"/></svg> Instellingen</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">{{ empty }}</p>
+  {% endif %}
+</details>
+{% endfor %}

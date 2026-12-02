@@ -195,10 +195,26 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
 
     # --- scripts ---
 
+    def script_order() -> list[str]:
+        """Eigen volgorde uit de GUI; nieuwe scripts (na een update) komen achteraan."""
+        saved = [i for i in db.get_setting("script_order", []) or [] if i in REGISTRY]
+        return saved + [i for i in REGISTRY if i not in saved]
+
+    def script_groups() -> dict:
+        items = [(REGISTRY[i], db.get_script(i)[0]) for i in script_order()]
+        return {"on": [cls for cls, enabled in items if enabled], "off": [cls for cls, enabled in items if not enabled]}
+
     @app.get("/scripts")
     async def scripts_page(request: Request):
-        items = [(cls, db.get_script(cls.id)[0]) for cls in REGISTRY.values()]
-        return render(request, "scripts.html", items=items)
+        return render(request, "scripts.html", **script_groups())
+
+    @app.post("/scripts/order")
+    async def order_scripts(request: Request):
+        ids = (await request.form()).getlist("order")
+        if not ids or len(ids) > len(REGISTRY) or len(set(ids)) != len(ids) or any(i not in REGISTRY for i in ids):
+            return flash(request, "Ongeldige volgorde.", error=True, status=400)
+        db.set_setting("script_order", ids + [i for i in script_order() if i not in ids])
+        return Response(status_code=204)
 
     @app.post("/scripts/{script_id}/toggle")
     async def toggle_script(request: Request, script_id: str):
@@ -208,7 +224,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         db.save_script(script_id, enabled=enabled)
         await bot.reload_script(script_id)
         db.log("info", "web", f"script {script_id} {'aangezet' if enabled else 'uitgezet'}")
-        return render(request, "partials/toggle.html", cls=REGISTRY[script_id], enabled=enabled)
+        return render(request, "partials/script_groups.html", **script_groups())
 
     def script_ctx(cls, settings: dict) -> dict:
         from .scripts.base import defaults
