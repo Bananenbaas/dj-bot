@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .. import audio
+from .gemini_voice import GeminiVoiceTTS
 from .piper import PiperTTS
 
 log = logging.getLogger("djbot.tts")
@@ -69,9 +70,11 @@ class GoogleTranslateTTS:
 
 class TTS:
     def __init__(self, data_dir: Path):
+        self.gemini = GeminiVoiceTTS(data_dir / "tts-cache")
         self.providers: dict[str, Provider] = {
             "piper": PiperTTS(data_dir / "voices"),
             "google": GoogleTranslateTTS(),
+            "gemini": self.gemini,
         }
         self._cache: OrderedDict[tuple[str, str, str], bytes] = OrderedDict()
 

@@ -34,7 +34,9 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/info.py       Open-Meteo (geocoding + verwachting, 15 min cache) en Wikipedia (zoeken + samenvatting)
   djbot/backup.py     dagelijkse back-up via de SQLite-backup-API → /data/backups (tmp + integrity_check + rename),
                       terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
-  djbot/tts/          providers: piper (lokaal), google (onofficieel)
+  djbot/tts/          providers: piper (lokaal), google (onofficieel), gemini (gemini_voice.py: voorleesmodel met de
+                      Live-stemmen; opslag in /data/tts-cache op sha256(model, stem, prompt), LRU 500 bestanden/200 MB;
+                      na 429 10 min pauze). `Bot._gemini_voice` → bij elke fout Piper (`tts_voice`) als reserve
   djbot/sounds.py     upload: magic bytes → ffmpeg-decode → opgeslagen als 48 kHz mono WAV
   djbot/importer.py   SinusBot-import (instellingen + geluiden)
   djbot/ai/stt.py         Vosk (vosk-model-small-nl-0.22, sha256-gepind) voor het wake word
@@ -229,6 +231,10 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Willekeurig geluid door een Live-gesprek heen** (02-12-2026) → Live-audio gaat rechtstreeks naar de bridge, buiten
   de Player om, en de opvulscripts wisten niets van een gesprek; ook hadden ze elk een eigen klok → stille momenten
   (zie Bewuste keuzes).
+- **Gemini-voorleesmodel geeft `audio/wav` (24 kHz, RIFF) terug** (05-12-2026), niet ruwe L16 zoals in de docs →
+  op `RIFF` controleren en via ffmpeg (`decode_bytes`) naar 48 kHz; L16 met `rate=` blijft als tweede pad.
+- **Standaard Live-stem was `None` op de instellingenpagina** → `ai_live_voice` staat in `AI_DEFAULTS`, niet in
+  `DEFAULT_SETTINGS`: lezen via `bot.assistant.setting`, niet `bot.setting`.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -277,6 +283,9 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   wijzigen (de persoon krijgt een privébericht). Persoon verwijderen laat de keuze staan; `restore_backup` zet de huidige
   privacytabel terug ná het terugzetten, zodat een oude back-up geen toestemming terugdraait. Statistieken vallen er
   bewust buiten (eigen uitsluitlijst).
+- **Eén stemkeuze** (05-12-2026): de Gemini-spraakmotor gebruikt `ai_live_voice`, dezelfde instelling als de
+  gespreksmodus (op Instellingen én de AI-pagina te kiezen). AI-antwoorden (`source == "ai"`) worden niet op schijf
+  bewaard (uniek). `_names_privacy_person`: noemt de tekst de naam/uitspraak van iemand met privacy aan, dan Piper.
 - **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de
   Unraid-appdata-back-up dekt alles).
 

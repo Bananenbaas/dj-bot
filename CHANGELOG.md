@@ -34,6 +34,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Overal dezelfde stem**: spraakmotor **Gemini** bij *Instellingen → Stem* gebruikt het Gemini-voorleesmodel met
+  dezelfde stem als de gespreksmodus (één stemkeuze voor beide), met optionele spreekstijl ("in plat Rotterdams") en
+  modelkeuze (3.8 Flash of Flash Lite). Terugkerende teksten worden bewaard (`/data/tts-cache`); lukt Gemini niet, dan
+  spreekt Piper. Namen van leden met privacy aan gaan niet naar Google.
 - **Privacy-opt-out per lid**: `!privacy aan` (in de chat of privé aan Johan) → Johan doet niets met je stem, vergeet
   wat hij over je wist, onthoudt niets nieuws en noemt je niet aan de AI; `!privacy uit` zet het terug. Werkt altijd, ook
   zonder Chatcommando's. Onder **Mensen** zie je wie het aan heeft; de beheerder kan het per persoon aan- of uitzetten

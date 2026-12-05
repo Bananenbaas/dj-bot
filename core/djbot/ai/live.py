@@ -14,6 +14,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from .. import audio
+from . import gemini
 from .listener import to_16k
 
 if TYPE_CHECKING:
@@ -32,7 +33,7 @@ SILENCE_AFTER_S = 0.2  # zo lang geen spraak, dan stilte aanvullen
 BARGE_IN_S = 0.3  # zo lang doorpraten terwijl Johan spreekt, dan stopt hij (geen kuchje)
 MAX_SESSION_S = 300
 
-VOICES = ["Orus", "Charon", "Fenrir", "Puck", "Algenib", "Iapetus", "Kore", "Aoede", "Leda", "Zephyr"]
+VOICES = gemini.VOICES
 
 REMEMBER_DECL = {
     "name": "onthoud",

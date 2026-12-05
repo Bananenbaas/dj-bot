@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -17,6 +18,7 @@ from .db import Database
 from .scripts import REGISTRY, Script
 from .scripts.base import BBCODE_RE, TEXT_PRIVATE, parse_command
 from .tts import TTS
+from .tts.gemini_voice import DEFAULT_MODEL as DEFAULT_TTS_MODEL, GeminiVoicePaused
 from .tts.piper import DEFAULT_VOICE
 
 log = logging.getLogger("djbot.runtime")
@@ -34,6 +36,8 @@ DEFAULT_SETTINGS = {
     "home_mode": "when_alone",
     "backup_enabled": True,
     "backup_keep": 7,
+    "tts_gemini_model": DEFAULT_TTS_MODEL,
+    "tts_gemini_style": "",
     "quiet_gap_minutes": 10,
     "quiet_wait_silence": True,
 }
@@ -507,13 +511,18 @@ class Bot:
 
     async def say(self, text: str, source: str = "web", volume: int | None = None) -> audio.PlayItem | None:
         provider = self.setting("tts_provider")
-        voice = self.setting("tts_voice") if provider == "piper" else self.setting("tts_lang") or "nl"
-        try:
-            pcm = await self.tts.synth(text, provider, voice)
-        except Exception as exc:
-            log.exception("tts failed")
-            self.db.log("error", source, f"TTS mislukt: {exc!r}")
-            return None
+        pcm = None
+        if provider == "gemini":
+            pcm = await self._gemini_voice(text, source)
+            provider = "piper"  # reserve als Gemini niet lukte
+        if pcm is None:
+            voice = self.setting("tts_voice") if provider == "piper" else self.setting("tts_lang") or "nl"
+            try:
+                pcm = await self.tts.synth(text, provider, voice)
+            except Exception as exc:
+                log.exception("tts failed")
+                self.db.log("error", source, f"TTS mislukt: {exc!r}")
+                return None
         vol = self.setting("tts_volume") if volume is None else volume
         if source in AMBIENT_SOURCES and self.assistant.engaged():
             self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
@@ -521,6 +530,48 @@ class Bot:
         await self._wait_for_conversation(source)
         self.db.log("info", source, f"zegt: {text}")
         return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}", source)
+
+    async def _gemini_voice(self, text: str, source: str) -> bytes | None:
+        """Gemini-stem (zelfde als de gespreksmodus), of None → Piper als reserve."""
+        text = " ".join(text.split())
+        if not text:
+            return None
+        if self._names_privacy_person(text):
+            self._tts_usage("local")  # naam van iemand met privacy aan gaat niet naar Google
+            return None
+        try:
+            pcm, cached = await self.tts.gemini.speak(
+                text, self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_model") or DEFAULT_TTS_MODEL,
+                self.setting("tts_gemini_style") or "", persist=source != "ai")
+        except Exception as exc:
+            self._tts_usage("fallback")
+            if not isinstance(exc, GeminiVoicePaused):
+                self.db.log("warning", "tts", f"Gemini-stem mislukt, Piper gebruikt: {exc}")
+            return None
+        self._tts_usage("cached" if cached else "gemini")
+        return pcm
+
+    def _names_privacy_person(self, text: str) -> bool:
+        low = text.lower()
+        for uid in self.privacy:
+            person = self.db.get_person(uid)
+            for name in {person["nick"], person["spoken"]} if person else ():
+                if name and len(name) >= 2 and re.search(rf"(?<!\w){re.escape(name.lower())}(?!\w)", low):
+                    return True
+        return False
+
+    def _tts_usage(self, kind: str) -> None:
+        today = datetime.now(ZoneInfo(self.cfg.timezone)).date().isoformat()
+        usage = self.db.get_setting("tts_gemini_usage", {})
+        if usage.get("date") != today:
+            usage = {"date": today}
+        usage[kind] = usage.get(kind, 0) + 1
+        self.db.set_setting("tts_gemini_usage", usage)
+
+    def tts_usage_today(self) -> dict:
+        today = datetime.now(ZoneInfo(self.cfg.timezone)).date().isoformat()
+        usage = self.db.get_setting("tts_gemini_usage", {})
+        return usage if usage.get("date") == today else {}
 
     async def play_sound(self, sound_id: str, volume: int | None = None, source: str = "web") -> audio.PlayItem | None:
         row = self.db.get_sound(sound_id)

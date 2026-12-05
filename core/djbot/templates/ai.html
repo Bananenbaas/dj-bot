@@ -33,6 +33,7 @@
     <select id="ai_live_voice" name="ai_live_voice">
       {% for v in live_voices %}<option value="{{ v }}" {% if values.ai_live_voice == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
     </select>
+    <p class="help">Ook de stem voor alles wat Johan zegt als je bij Instellingen de spraakmotor "Gemini" kiest.</p>
     <p class="help">Een accent vraag je via de persoonlijkheid, bijv. "Je praat plat Rotterdams met een Haags accent en zegt 'ff', 'hè' en 'gozert'."</p>
   </div>
   <div class="field {% if errors.ai_live_model %}has-error{% endif %}">

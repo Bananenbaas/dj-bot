@@ -12,7 +12,7 @@ je stelt een vraag en de bot antwoordt gesproken in het kanaal.
 | Map | Image | Wat |
 |---|---|---|
 | `connector-ts/` | `ghcr.io/bananenbaas/dj-bot-connector-ts` | Officiële TeamSpeak 3-client (headless) + bridge-plugin |
-| `core/` | `ghcr.io/bananenbaas/dj-bot-core` | Web-GUI, scripts, geluiden, TTS (Piper) |
+| `core/` | `ghcr.io/bananenbaas/dj-bot-core` | Web-GUI, scripts, geluiden, TTS (Piper, optioneel Gemini) |
 | `tools/` | — | Ontwikkeltools, o.a. `bridge_probe.py` |
 
 ## Installeren (Docker of Podman)
@@ -144,6 +144,22 @@ Als beheerder zie je onder **Mensen** wie privacy aan heeft (en sinds wanneer). 
 op hun verzoek aan- of uitzetten; Johan stuurt die persoon dan een privébericht als die online is. De keuze blijft
 bewaard als je de persoon verwijdert of een oudere back-up terugzet.
 
+## Overal dezelfde stem
+
+Standaard spreekt Johan met Piper (lokaal, op je eigen server), en in de gespreksmodus met een Google-stem (bijv. Orus).
+Wil je overal dezelfde stem, kies dan bij **Instellingen → Stem** de spraakmotor **Gemini**:
+
+- Johan gebruikt dan voor alles (welkom, timers, meldingen, antwoorden) dezelfde stem als in de gespreksmodus. Je kiest
+  de stem op één plek; de AI-pagina toont dezelfde keuze.
+- Optioneel een **spreekstijl**, bijv. "in plat Rotterdams" of "vrolijk".
+- **Model**: 3.8 Flash (aanbevolen, ±3 s per zin) of 3.8 Flash Lite (sneller).
+- De tekst gaat naar Google en elk bericht duurt 2 à 3 seconden langer dan met Piper. Teksten die terugkomen (welkom,
+  vaste berichten) worden bewaard in `/data/tts-cache` (max. 500 bestanden / 200 MB) en kosten daarna niets meer.
+- Lukt het niet (limiet bereikt, storing, geen sleutel), dan spreekt Johan met de Piper-stem en staat er een regel in het
+  logboek; na "limiet bereikt" probeert hij het 10 minuten niet. Hoeveel je gratis mag, zie je in AI Studio onder
+  *Rate limits*. Onder de instellingen zie je hoe vaak het vandaag via Google, uit de opslag of via Piper ging.
+- Een bericht met de naam van iemand met **privacy aan** gaat niet naar Google, maar wordt met Piper gesproken.
+
 ## Stille momenten
 
 *Willekeurige berichten* en *Willekeurige geluiden* zijn op elkaar en op Johan afgestemd:
@@ -247,7 +263,8 @@ Hiervoor moeten **beide** containers bijgewerkt zijn.
 
 Twee modi (AI-pagina):
 
-- **Vraag-antwoord:** elke vraag begint met "Hé Johan"; Johan antwoordt met je Piper-stem (±2 s).
+- **Vraag-antwoord:** elke vraag begint met "Hé Johan"; Johan antwoordt met de ingestelde stem (±2 s; met de
+  Gemini-stem 2 à 3 s langer).
 - **Gesprek (Live):** na één "Hé Johan" kun je doorpraten en Johan onderbreken. Hij antwoordt binnen ±1 s
   met een Google-stem (bijv. Orus). Een accent vraag je via de persoonlijkheid ("praat plat Rotterdams …").
   Praat je door hem heen, dan stopt hij meteen (alleen de gesprekspartner kan hem onderbreken, anderen niet).

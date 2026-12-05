@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import hmac
 import secrets
+import os
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
@@ -24,6 +25,7 @@ from . import sounds as sound_store
 from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
 from .ai.live import VOICES as LIVE_VOICES
+from .tts.gemini_voice import MODELS as TTS_MODELS
 from .runtime import HOME_MODES, Bot, Client
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
@@ -328,7 +330,13 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "values": {k: bot.setting(k) for k in ("tts_provider", "tts_voice", "tts_lang", "tts_volume",
                                                    "sound_volume", "nickname", "home_channel", "home_password",
                                                    "home_mode", "backup_enabled", "backup_keep",
-                                                   "quiet_gap_minutes", "quiet_wait_silence")},
+                                                   "quiet_gap_minutes", "quiet_wait_silence", "tts_gemini_model",
+                                                   "tts_gemini_style")},
+            "live_voice": bot.assistant.setting("ai_live_voice"),
+            "live_voices": LIVE_VOICES,
+            "tts_models": TTS_MODELS,
+            "tts_usage": bot.tts_usage_today(),
+            "has_key": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
             "backups": backup.listing(cfg.data_dir),
             "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
             "home_modes": HOME_MODES,
@@ -376,6 +384,15 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         raw_keep = str(form.get("backup_keep", "")).strip()
         if not raw_keep.isdigit() or not 1 <= int(raw_keep) <= 90:
             errors["backup_keep"] = "tussen 1 en 90"
+        tts_model = str(form.get("tts_gemini_model", "")) or TTS_MODELS[0][0]
+        if tts_model not in {m for m, _ in TTS_MODELS}:
+            errors["tts_gemini_model"] = "onbekend model"
+        tts_style = " ".join(str(form.get("tts_gemini_style", "")).split())
+        if len(tts_style) > 80:
+            errors["tts_gemini_style"] = "maximaal 80 tekens"
+        gemini_voice = str(form.get("ai_live_voice", "")) or bot.assistant.setting("ai_live_voice")
+        if gemini_voice not in LIVE_VOICES:
+            errors["ai_live_voice"] = "onbekende stem"
         raw_gap = str(form.get("quiet_gap_minutes", "")).strip()
         if not raw_gap.isdigit() or not 0 <= int(raw_gap) <= 240:
             errors["quiet_gap_minutes"] = "tussen 0 en 240"
@@ -387,6 +404,9 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         db.set_setting("home_mode", home_mode)
         db.set_setting("backup_enabled", form.get("backup_enabled") == "on")
         db.set_setting("backup_keep", int(raw_keep))
+        db.set_setting("tts_gemini_model", tts_model)
+        db.set_setting("tts_gemini_style", tts_style)
+        db.set_setting("ai_live_voice", gemini_voice)
         db.set_setting("quiet_gap_minutes", int(raw_gap))
         db.set_setting("quiet_wait_silence", form.get("quiet_wait_silence") == "on")
         if home_changed:

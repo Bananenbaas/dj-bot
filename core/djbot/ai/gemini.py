@@ -8,6 +8,9 @@ import urllib.request
 
 API_BASE = os.environ.get("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta")
 
+# Vooraf ingestelde stemmen; gelden voor de gespreksmodus (Live) én het voorleesmodel (TTS).
+VOICES = ["Orus", "Charon", "Fenrir", "Puck", "Algenib", "Iapetus", "Kore", "Aoede", "Leda", "Zephyr"]
+
 RESPONSE_SCHEMA = {
     "type": "OBJECT",
     "properties": {
@@ -74,6 +77,23 @@ def _request(method: str, path: str, key: str, body: dict | None = None, timeout
         raise LLMError(f"Gemini HTTP {exc.code}: {detail[:200]}", exc.code) from exc
     except (urllib.error.URLError, TimeoutError) as exc:
         raise LLMError(f"Gemini onbereikbaar: {exc}") from exc
+
+
+def generate_speech(key: str, model: str, voice: str, prompt: str, timeout: float = 10) -> tuple[bytes, str]:
+    """Voorleesmodel: geeft (audio, mimeType). Gezien: audio/wav (24 kHz) of audio/L16;rate=24000."""
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
+        },
+    }
+    data = _request("POST", f"models/{model}:generateContent", key, body, timeout=timeout)
+    try:
+        part = data["candidates"][0]["content"]["parts"][0]["inlineData"]
+        return base64.b64decode(part["data"]), str(part.get("mimeType", ""))
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise LLMError("Gemini gaf geen audio terug") from exc
 
 
 def list_models(key: str) -> list[str]:

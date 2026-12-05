@@ -44,8 +44,32 @@
     <select id="tts_voice" name="tts_voice">
       {% for vid, label in providers.piper.voices() %}<option value="{{ vid }}" {% if values.tts_voice == vid %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
-    <p class="help">Een stem wordt bij het eerste gebruik eenmalig gedownload (±60 MB).</p>
+    <p class="help">Een stem wordt bij het eerste gebruik eenmalig gedownload (±60 MB). Ook de reservestem als de Gemini-stem niet lukt.</p>
   </div>
+  <details class="field" {% if values.tts_provider == "gemini" %}open{% endif %}>
+    <summary>Gemini-stem <span class="hint">(alleen bij spraakmotor Gemini)</span></summary>
+    {% if not has_key %}<p class="notice error">Er is geen Gemini-sleutel ingesteld (GEMINI_API_KEY); Johan gebruikt dan Piper.</p>{% endif %}
+    <p class="help">Dezelfde stem als in de gespreksmodus: kies je hier een andere, dan verandert die ook daar. De tekst gaat naar Google. Lukt het niet (limiet bereikt, storing), dan spreekt Johan met de Piper-stem hierboven en zie je dat in het logboek. Een bericht met de naam van iemand met privacy aan blijft lokaal (Piper). Teksten die terugkomen, zoals een welkom, worden bewaard en kosten daarna geen limiet meer.</p>
+    <div class="field {% if errors.ai_live_voice %}has-error{% endif %}">
+      <label for="ai_live_voice">Stem</label>
+      <select id="ai_live_voice" name="ai_live_voice">
+        {% for v in live_voices %}<option value="{{ v }}" {% if live_voice == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field {% if errors.tts_gemini_style %}has-error{% endif %}">
+      <label for="tts_gemini_style">Spreekstijl (optioneel)</label>
+      <input id="tts_gemini_style" name="tts_gemini_style" value="{{ values.tts_gemini_style }}" maxlength="80" placeholder="in plat Rotterdams">
+      <p class="help">Bijvoorbeeld "in plat Rotterdams" of "vrolijk". Leeg = gewoon voorlezen.</p>
+      {% if errors.tts_gemini_style %}<p class="help error">{{ errors.tts_gemini_style }}</p>{% endif %}
+    </div>
+    <div class="field {% if errors.tts_gemini_model %}has-error{% endif %}">
+      <label for="tts_gemini_model">Model</label>
+      <select id="tts_gemini_model" name="tts_gemini_model">
+        {% for mid, label in tts_models %}<option value="{{ mid }}" {% if values.tts_gemini_model == mid %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <p class="help">Vandaag: {{ tts_usage.gemini or 0 }}× via Google, {{ tts_usage.cached or 0 }}× uit opslag, {{ tts_usage.fallback or 0 }}× Piper als reserve{% if tts_usage.local %}, {{ tts_usage.local }}× lokaal vanwege privacy{% endif %}.</p>
+  </details>
   <div class="field">
     <label for="tts_lang">Taal (Google)</label>
     <select id="tts_lang" name="tts_lang">
