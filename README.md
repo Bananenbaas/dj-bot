@@ -259,7 +259,11 @@ Hiervoor moeten **beide** containers bijgewerkt zijn.
    gratis quotum (AI Studio → Rate limits; op 30-11-2026 voor beide Lite-modellen 15 per minuut en 500 per dag).
 3. Zeg in het kanaal van de bot: "Hé Johan, hoe laat is het?" Johan antwoordt met de ingestelde
    stem. Zeg je alleen "Hé Johan", dan zegt hij "Ja?" en wacht hij 8 seconden op je vraag.
-   "Johan, stop" onderbreekt hem.
+4. Stoppen: "Johan, stop", "Johan, hou je mond", "kop dicht, Johan" en dergelijke. Johan breekt dan af, sluit
+   het gesprek en wacht niet meer op een vraag; een antwoord dat nog onderweg was, zegt hij niet meer. In een
+   gesprek (Live) is "hou je mond" zonder "Johan" genoeg, en Gemini begrijpt ook varianten als "laat maar".
+   Wil je daarna even rust, stel dan op de AI-pagina **Na "stop" zoveel minuten niet reageren** in (standaard 0:
+   tot het volgende "Hé Johan").
 
 Twee modi (AI-pagina):
 

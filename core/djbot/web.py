@@ -668,6 +668,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "ai_diag_uids": lines("ai_diag_uids", 10, 64),
             "ai_share_names": form.get("ai_share_names") == "on",
             "ai_memory": form.get("ai_memory") == "on",
+            "ai_stop_mute": number("ai_stop_mute", 0, 60),
         }
         if errors:
             ctx = ai_ctx()

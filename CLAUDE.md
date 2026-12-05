@@ -41,12 +41,16 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/importer.py   SinusBot-import (instellingen + geluiden)
   djbot/ai/stt.py         Vosk (vosk-model-small-nl-0.22, sha256-gepind) voor het wake word
   djbot/ai/listener.py    per spreker bufferen → uiting (talk-event / 0,8 s stilte) → 48→16 kHz →
-                          transcriptie eerste 5 s → question / wake_only / stop / followup
+                          transcriptie eerste 5 s → question / wake_only / stop / followup. Stop = `is_stop`: na weglaten
+                          van wake word en stopwoordjes moet de hele zin uit stopzinnen bestaan (ook na "Hé Johan": een
+                          vervolgvraag ≤ 3 s gaat daarvoor eerst door Vosk; langere direct naar Gemini)
   djbot/ai/gemini.py      REST generateContent (inlineData audio/wav, responseSchema)
   djbot/ai/live.py        gespreksmodus: Gemini Live via websocket (gemini-3.8-live), audio van één spreker
                           (route_voice/route_end in Listener), antwoord 24→48 kHz direct naar de bridge,
                           stilte aanvullen (pacer) + VAD van Gemini (ai_live_pause), lokale barge-in,
-                          'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min
+                          'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min. Stop: functie 'stop'
+                          (Gemini) én `is_stop` op de inputTranscription van de lopende beurt (stopt zodra Gemini antwoordt,
+                          anders na pauze + 0,6 s; meer woorden = geen stop); na een stop geen audio meer naar de bridge
   djbot/ai/assistant.py   limieten, gespreksgeheugen, privéchat (chat(): tekstmodel, geschiedenis per UID,
                           zonder wachttijd; Bot._private_chat bij text-mode 1 zonder '!'), prompt (personen als P1/P2 met uitspraak +
                           herinneringen; UID's nooit naar Google), 'remember' → memories, uitspreken
@@ -235,6 +239,11 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   op `RIFF` controleren en via ffmpeg (`decode_bytes`) naar 48 kHz; L16 met `rate=` blijft als tweede pad.
 - **Standaard Live-stem was `None` op de instellingenpagina** → `ai_live_voice` staat in `AI_DEFAULTS`, niet in
   `DEFAULT_SETTINGS`: lezen via `bot.assistant.setting`, niet `bot.setting`.
+- **"Hou je mond" in een gesprek hielp niet** (05-12-2026) → in de gespreksmodus gaat de stem van de gesprekspartner
+  rechtstreeks naar Google, dus de lokale stopcontrole (Vosk) zag het nooit; buiten een gesprek alleen ≤ 4 woorden met
+  "Johan" vooraan → `is_stop` op Googles transcriptie + functie `stop`, en een ruimere zinnenlijst. Gemini transcribeert
+  "Hé" als "Hey" (staat in de stopwoordjes). Vosk verstaat "kappen" als "kopen" (bewust niet toegevoegd). Google
+  accepteert een functiedeclaratie zonder `parameters` (getest).
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -286,6 +295,13 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Eén stemkeuze** (05-12-2026): de Gemini-spraakmotor gebruikt `ai_live_voice`, dezelfde instelling als de
   gespreksmodus (op Instellingen én de AI-pagina te kiezen). AI-antwoorden (`source == "ai"`) worden niet op schijf
   bewaard (uniek). `_names_privacy_person`: noemt de tekst de naam/uitspraak van iemand met privacy aan, dan Piper.
+- **Stop** (`Assistant.stop`, 05-12-2026): Player leeg + afbreken, Live dicht (reden `stop`), `Listener.disarm`, `stopped_at`
+  (AI-spraak die vóór de stop begon, vervalt in `Bot.say` en `answer`), optioneel `ai_stop_mute` minuten geen vragen
+  (stop zelf werkt altijd; privéchat valt erbuiten; op 0 zetten heft een lopende pauze op). Stopzinnen bewust als hele
+  zin, niet als los woord: "Johan, hoe laat stopt de bus" en "stop de timer" zijn vragen. Een los "kop"/"mond" is geen stop
+  (in een gesprek is "Kop!" een antwoord bij kop of munt), alleen met "hou" of "dicht"; "ja"/"nee" zijn geen stopwoordjes
+  ("Ja, stop maar" als antwoord op "zal ik de timer stoppen?"). Een stop die tijdens een vraag komt, laat ook de functie
+  (teams, timer, …), de foutmelding en het opnieuw luisteren vallen. Eerst Live dicht, dan de uitvoer legen.
 - **Back-up = alleen de database**, geen geluiden (die kunnen groot zijn en staan los in /data/sounds; de
   Unraid-appdata-back-up dekt alles).
 

@@ -80,6 +80,11 @@
     <input id="ai_ack" name="ai_ack" value="{{ values.ai_ack }}" maxlength="100">
     <p class="help">Daarna heb je 8 seconden voor je vraag. Leeg = stil wachten.</p>
   </div>
+  <div class="field {% if errors.ai_stop_mute %}has-error{% endif %}">
+    <label for="ai_stop_mute">Na "stop" zoveel minuten niet reageren</label>
+    <input id="ai_stop_mute" name="ai_stop_mute" type="number" min="0" max="60" value="{{ values.ai_stop_mute }}" aria-describedby="ai_stop_mute_help">
+    <p class="help" id="ai_stop_mute_help">Met "Johan, hou je mond", "kop dicht" of "stop" breekt Johan af, sluit hij het gesprek en wacht hij niet meer op een vraag. In een gesprek is "hou je mond" (zonder Johan) genoeg. Hier stel je in hoe lang hij daarna op niemand reageert; 0 = tot het volgende "Hé Johan". Privéchat telt niet mee.{% if errors.ai_stop_mute %} <span class="error">{{ errors.ai_stop_mute }}</span>{% endif %}</p>
+  </div>
   <div class="field {% if errors.ai_max_sentences %}has-error{% endif %}">
     <label for="ai_max_sentences">Maximaal aantal zinnen per antwoord</label>
     <input id="ai_max_sentences" name="ai_max_sentences" type="number" min="1" max="10" value="{{ values.ai_max_sentences }}">

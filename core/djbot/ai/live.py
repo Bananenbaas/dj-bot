@@ -15,7 +15,7 @@ from websockets.exceptions import WebSocketException
 
 from .. import audio
 from . import gemini
-from .listener import to_16k
+from .listener import is_stop, normalize, to_16k
 
 if TYPE_CHECKING:
     from ..runtime import Bot, Client
@@ -32,8 +32,18 @@ SILENCE_16K = b"\0" * 3200  # 100 ms op 16 kHz
 SILENCE_AFTER_S = 0.2  # zo lang geen spraak, dan stilte aanvullen
 BARGE_IN_S = 0.3  # zo lang doorpraten terwijl Johan spreekt, dan stopt hij (geen kuchje)
 MAX_SESSION_S = 300
+# Na een stopzin in de transcriptie wachten op het einde van de beurt (Gemini begint te antwoorden), met als vangnet
+# de pauze + STOP_SETTLE_S: komen er nog woorden ("genoeg ... vertel eens over X"), dan was het geen stop.
+STOP_SETTLE_S = 0.6
 
 VOICES = gemini.VOICES
+
+STOP_DECL = {
+    "name": "stop",
+    "description": "Beëindig het gesprek meteen als de spreker wil dat je stopt, stil bent of je mond houdt, "
+                   "of het gesprek niet meer wil (bijv. 'hou je mond', 'laat maar', 'stop maar'). Zeg daarna niets meer. "
+                   "Niet gebruiken als iemand iets anders wil stoppen, zoals een timer of peiling.",
+}
 
 REMEMBER_DECL = {
     "name": "onthoud",
@@ -93,6 +103,9 @@ class LiveSession:
         self._started = time.monotonic()
         self._heard = ""
         self._said = ""
+        self._turn_heard = ""  # wat de spreker in de lopende beurt zei (voor stopzinnen)
+        self._stop_timer: asyncio.Task | None = None
+        self._stopping = False
         self._closed = asyncio.Event()
         self._task: asyncio.Task | None = None
         self.turns = 0
@@ -162,6 +175,8 @@ class LiveSession:
         if self._closed.is_set():
             return
         self._closed.set()
+        if self._stop_timer is not None:
+            self._stop_timer.cancel()
         if self._ws is not None:
             try:
                 await self._ws.close()
@@ -210,9 +225,8 @@ class LiveSession:
                 "inputAudioTranscription": {},
                 "outputAudioTranscription": {},
             }
-            decls = ([REMEMBER_DECL] if self.memory else []) + self.tools
-            if decls:
-                setup["tools"] = [{"functionDeclarations": decls}]
+            decls = [STOP_DECL] + ([REMEMBER_DECL] if self.memory else []) + self.tools
+            setup["tools"] = [{"functionDeclarations": decls}]
             await ws.send(json.dumps({"setup": setup}))
             first = json.loads(await asyncio.wait_for(ws.recv(), 10))
             if "setupComplete" not in first:
@@ -279,17 +293,27 @@ class LiveSession:
                     data = (part.get("inlineData") or {}).get("data")
                     if data:
                         self._generating = True
-                        if self._discard:
+                        if self._stop_timer is not None:
+                            # Gemini antwoordt: de beurt is klaar en het was een stopzin.
+                            self._stop_timer.cancel()
+                            self._stop_timer = None
+                            self._request_stop("stopzin")
+                        if self._discard or not self.active or self._stopping:
                             continue
                         now = time.monotonic()
                         self._last_activity = now
                         pcm = audio.apply_volume(to_48k(base64.b64decode(data)), vol)
                         self._playing_until = max(now, self._playing_until) + len(pcm) / 2 / audio.RATE
                         await self.bot.bridge.send_audio(pcm)
-                self._heard += (sc.get("inputTranscription") or {}).get("text", "")
+                heard = (sc.get("inputTranscription") or {}).get("text", "")
+                if heard:
+                    self._heard += heard
+                    self._turn_heard += heard
+                    self._check_stop()
                 self._said += (sc.get("outputTranscription") or {}).get("text", "")
                 if sc.get("interrupted") or sc.get("turnComplete"):
                     self._generating = self._discard = False
+                    self._turn_heard = ""
                 if sc.get("turnComplete"):
                     self.turns += 1
                     self._last_activity = time.monotonic()
@@ -298,8 +322,34 @@ class LiveSession:
             pass
         return getattr(self, "_close_reason", "verbinding gesloten")
 
+    def _check_stop(self) -> None:
+        """Lokaal vangnet naast de functie 'stop': staat er in wat Google hoorde een stopzin, dan stoppen zodra
+        Gemini antwoordt, of na de pauze + STOP_SETTLE_S (tenzij er nog meer woorden volgen)."""
+        if self._stop_timer is not None:
+            self._stop_timer.cancel()
+            self._stop_timer = None
+        tokens = [normalize(w) for w in self._turn_heard.split()]
+        if is_stop(tokens, self.bot.assistant.listener.wake_words):
+            self._stop_timer = asyncio.create_task(self._stop_after())
+
+    async def _stop_after(self) -> None:
+        await asyncio.sleep(self.pause_ms / 1000 + STOP_SETTLE_S)
+        self._stop_timer = None
+        self._request_stop("stopzin")
+
+    def _request_stop(self, how: str) -> None:
+        # Als losse taak: stop() sluit deze sessie, ook de lus die dit aanroept. Eén keer (stopzin én functie).
+        if self.active and not self._stopping:
+            self._stopping = True
+            task = asyncio.create_task(self.bot.assistant.stop(self.client, how))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
     async def _tool_call(self, ws, call: dict) -> None:
         responses = []
+        if any(fc.get("name") == "stop" for fc in call.get("functionCalls", [])):
+            self._request_stop("gesprek, volgens Gemini")
+            return
         for fc in call.get("functionCalls", []):
             args = fc.get("args") or {}
             if fc.get("name") != "onthoud":

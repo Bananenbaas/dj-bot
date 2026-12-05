@@ -7,6 +7,11 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- "Hou je mond" of "kop dicht" tegen Johan hielp niet: in een gesprek bleef hij luisteren en antwoorden, en buiten een
+  gesprek werkten alleen korte zinnen die met "Johan" begonnen. Stoppen werkt nu met veel meer zinnen ("Johan, houd je
+  mond dicht", "hou je bek, Johan", "stop met praten"), ook direct na "Hé Johan" en midden in een gesprek (zonder
+  "Johan"; Gemini herkent ook varianten als "laat maar"). Stop breekt af, sluit het gesprek, wacht niet meer op een
+  vraag en laat een antwoord dat nog onderweg was vallen.
 - Willekeurige berichten en geluiden kwamen soms dwars door een gesprek met Johan heen (in de gespreksmodus zelfs
   door zijn antwoord heen), en de twee scripts kwamen soms vlak na elkaar. Ze wachten nu tot een gesprek met Johan
   voorbij is, een lopend bericht of geluid stopt zodra iemand Johan aanspreekt, en ze delen één rusttijd.
@@ -34,6 +39,8 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- AI-pagina: **Na "stop" zoveel minuten niet reageren** (0–60, standaard 0). Johan negeert dan even elke vraag;
+  "stop" zelf werkt altijd.
 - **Overal dezelfde stem**: spraakmotor **Gemini** bij *Instellingen → Stem* gebruikt het Gemini-voorleesmodel met
   dezelfde stem als de gespreksmodus (één stemkeuze voor beide), met optionele spreekstijl ("in plat Rotterdams") en
   modelkeuze (3.8 Flash of Flash Lite). Terugkerende teksten worden bewaard (`/data/tts-cache`); lukt Gemini niet, dan

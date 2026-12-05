@@ -510,6 +510,7 @@ class Bot:
         return [c for c in self.state.clients.values() if c.channel == self.state.channel and c.clid != self.state.me]
 
     async def say(self, text: str, source: str = "web", volume: int | None = None) -> audio.PlayItem | None:
+        started = time.monotonic()
         provider = self.setting("tts_provider")
         pcm = None
         if provider == "gemini":
@@ -528,6 +529,8 @@ class Bot:
             self.db.log("info", source, "overgeslagen: gesprek met Johan begon")
             return None
         await self._wait_for_conversation(source)
+        if source == "ai" and self.assistant.stopped_at > started:
+            return None  # iemand zei "stop" terwijl de spraak nog werd gemaakt
         self.db.log("info", source, f"zegt: {text}")
         return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}", source)
 

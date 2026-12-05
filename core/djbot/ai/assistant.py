@@ -48,6 +48,7 @@ AI_DEFAULTS = {
     "ai_live_pause": 800,
     "ai_share_names": True,
     "ai_memory": True,
+    "ai_stop_mute": 0,  # minuten na "stop" geen reactie op vragen
 }
 
 HISTORY_TURNS = 6
@@ -76,6 +77,8 @@ class Assistant:
         self.last_error: tuple[float, str] | None = None
         self.live: LiveSession | None = None
         self._engaged_until = 0.0  # monotonic: tot dan geldt Johan als in gesprek (vraag in behandeling)
+        self.stopped_at = float("-inf")  # monotonic: laatste "stop"; AI-spraak die daarvóór begon, vervalt
+        self._muted_until = 0.0
         self.listener.route_voice = self._route_voice
         self.listener.route_end = self._route_end
 
@@ -167,6 +170,8 @@ class Assistant:
         self.listener.configure(enabled, self.setting("ai_wake_words"))
         if not enabled or self.setting("ai_mode") != "live":
             await self.stop_live()
+        # Kortere (of geen) rustpauze ingesteld: een lopende pauze niet langer laten duren dan de nieuwe.
+        self._muted_until = min(self._muted_until, self.stopped_at + int(self.setting("ai_stop_mute") or 0) * 60)
         if enabled and not self.stt.ready:
             await asyncio.to_thread(self.stt.load)
 
@@ -394,6 +399,7 @@ class Assistant:
             + self._internet_rule(specs)
             + self._tool_rules(specs, live=True)
             + "- Spreek mensen aan met de naam uit de lijst hieronder.\n"
+            + "- Wil P1 dat je stopt, stil bent of je mond houdt, gebruik dan meteen de functie 'stop' en zeg niets meer.\n"
             + ("- Vraagt iemand je iets te onthouden ('onthoud dat ...'), gebruik dan de functie 'onthoud' met het "
                "id van de persoon over wie het gaat.\n" if self.setting("ai_memory") else "")
             + f"- Het is nu {stamp} (Nederlandse tijd).\n\n"
@@ -450,20 +456,36 @@ class Assistant:
         player = self.bot.player
         return player.has_source("ai") or now - player.finished.get("ai", float("-inf")) < ENGAGED_AFTER_S
 
-    async def stop_live(self) -> None:
+    async def stop_live(self, reason: str = "gestopt") -> None:
         if self.live is not None:
-            await self.live.close("gestopt")
+            await self.live.close(reason)
+
+    async def stop(self, client, how: str) -> None:
+        """Iemand zei "stop": zin afbreken, wachtrij leeg, gesprek dicht, niet meer op een vervolgvraag wachten.
+        Antwoorden die nog onderweg zijn, worden niet meer uitgesproken (stopped_at)."""
+        self.stopped_at = time.monotonic()
+        self.listener.disarm()
+        mute = int(self.setting("ai_stop_mute") or 0)
+        if mute:
+            self._muted_until = self.stopped_at + mute * 60
+        await self.stop_live("stop")
+        await self.bot.player.stop()
+        self.bot.db.log("info", "ai", f"{client.nick} zei stop ({how})"
+                        + (f"; Johan reageert {mute} min niet op vragen" if mute else ""))
 
     async def _on_detection(self, det: Detection) -> None:
         client = self.bot.state.clients.get(det.clid)
         if client is None or det.clid == self.bot.state.me or client.uid in self.bot.privacy:
             return
+        received = time.monotonic()
         if det.kind in ("question", "wake_only"):
             self.bot.stat(client.uid, "wake")
         if det.kind == "stop":
-            await self.bot.player.stop()
-            await self.stop_live()
-            self.bot.db.log("info", "ai", f"{client.nick} zei stop")
+            await self.stop(client, "gezegd")
+            return
+        left = self._muted_until - time.monotonic()
+        if left > 0:
+            self.bot.db.log("info", "ai", f"{client.nick} genegeerd: Johan is nog {max(1, round(left / 60))} min stil na stop")
             return
         if self.setting("ai_mode") == "live":
             reason = self._allowed(client.uid)
@@ -479,6 +501,8 @@ class Assistant:
         self._engaged_until = time.monotonic() + ENGAGED_GUARD_S
         await self.bot.drop_ambient()
         if det.kind == "wake_only":
+            if self.stopped_at > received:
+                return
             self.listener.arm(det.clid)
             self._engaged_until = time.monotonic() + ENGAGED_AFTER_S
             ack = self.setting("ai_ack")
@@ -489,7 +513,7 @@ class Assistant:
             result = await self.answer(client, wav=wav_bytes(det.pcm16k), followup=det.kind == "followup")
         finally:
             self._engaged_until = time.monotonic() + ENGAGED_AFTER_S
-        if det.kind == "followup" and result is not None and not result["heard"]:
+        if det.kind == "followup" and result is not None and not result["heard"] and self.stopped_at <= received:
             # Alleen geluid na "Hé Johan": blijf luisteren naar de echte vraag.
             self.listener.arm(det.clid)
 
@@ -554,6 +578,7 @@ class Assistant:
             self.bot.db.log("error", "ai", "GEMINI_API_KEY ontbreekt")
             return None
         name = self.bot.spoken_name(client)
+        asked = time.monotonic()
         async with self._busy:
             if wav is not None and client.uid in self.bot.privacy:
                 return None  # privacy aangezet terwijl deze vraag op zijn beurt wachtte
@@ -575,7 +600,8 @@ class Assistant:
                 self.bot.db.log("error", "ai", str(exc))
                 self.last_error = (time.time(), str(exc))
                 msg = "Sorry, ik heb even te veel vragen gehad." if exc.status == 429 else "Sorry, dat lukt nu even niet."
-                await self.bot.say(msg, source="ai")
+                if self.stopped_at <= asked:
+                    await self.bot.say(msg, source="ai")
                 return None
             took = time.monotonic() - started
             self.last_error = None
@@ -587,6 +613,9 @@ class Assistant:
                 self.bot.db.log("info", "ai", f"niet voor Johan ({client.nick}: {result['heard'][:120]})")
                 return result
             self.bot.stat(client.uid, "ai")
+            if self.stopped_at > asked:
+                self.bot.db.log("info", "ai", f"antwoord aan {client.nick} vervalt: iemand zei stop")
+                return None
             if use_tool:
                 result["answer"] = await self._tool_result(key, client, result,
                                                            int(self.setting("ai_max_sentences") or 3))
@@ -604,7 +633,10 @@ class Assistant:
                     {k: result[k] for k in ("heard", "addressed", "answer")}, ensure_ascii=False)}]},
                 client.uid,
             ))
+        if self.stopped_at > asked:
+            self.bot.db.log("info", "ai", f"antwoord aan {client.nick} vervalt: iemand zei stop")
+            return None
         await self.bot.say(result["answer"], source="ai")
-        if self.setting("ai_chat_reply"):
+        if self.setting("ai_chat_reply") and self.stopped_at <= asked:
             await self.bot.bridge.command("chanmsg", f"[b]Johan:[/b] {result['answer']}")
         return result

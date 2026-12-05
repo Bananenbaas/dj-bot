@@ -24,7 +24,21 @@ MIN_UTTERANCE_S = 0.35
 SILENCE_END_S = 0.8
 WAKE_WINDOW_S = 5.0
 ARMED_S = 8.0
-STOP_WORDS = {"stop", "stil", "ophouden", "hou", "kop"}
+# Stopzinnen: na weglaten van het wake word en stopwoordjes moet de hele zin hieruit bestaan, zodat
+# "Johan, hoe laat stopt de bus" geen stop is maar "hou nou eens je bek, Johan" wel.
+STOP_SHUT = {"bek", "mond", "kop", "snavel", "waffel", "smoel", "klep", "kanis", "tater"}
+# Losse "kop"/"mond" niet: in een gesprek is "Kop!" ook een antwoord (kop of munt). Alleen met "hou" of "dicht".
+STOP_SINGLE = {"stop", "stoppen", "stil", "stilte", "zwijg", "zwijgen", "kappen", "kap", "ophouden",
+                           "genoeg", "koest", "sst", "ssst", "shh", "sh"}
+STOP_PAIRS = [({"hou", "houd", "houdt"}, STOP_SHUT | {"stil", "koest", "op"}), (STOP_SHUT, {"dicht"}), ({"shut"}, {"up"})]
+STOP_FILLER = {"nou", "nu", "even", "eventjes", "eens", "es", "ff", "effe", "maar", "alsjeblieft", "alsjeblief",
+               "alstublieft", "asjeblieft", "aub", "joh", "jo", "he", "hey", "hee", "hoi", "hallo",
+               "dan", "toch", "gewoon", "man", "gast", "jongen", "kerel", "zeg", "je", "jij",
+               "jouw", "uw", "die", "dat", "jullie", "wil", "wilt", "kun", "kunt", "kan", "wees", "ben", "eh", "uh"}
+STOP_TAIL = {"ermee", "daarmee", "met", "praten", "lullen", "zeuren", "kletsen", "ouwehoeren", "zingen", "dicht",
+             "zijn", "worden", "geweest", "nu"}
+STOP_MAX_WORDS = 10
+STOP_MAX_S = 3.0  # een stopzin is kort: langere vervolgvragen gaan zonder lokale controle (snel) naar Gemini
 
 # Laagdoorlaatfilter (gevensterde sinc, 7,2 kHz) vóór decimatie 48 → 16 kHz.
 _TAPS = 63
@@ -51,6 +65,24 @@ def wav_bytes(pcm16k: bytes) -> bytes:
 
 def normalize(word: str) -> str:
     return re.sub(r"[^a-z]", "", word.lower().replace("é", "e").replace("è", "e"))
+
+
+def is_stop(tokens: list[str], wake_words: set[str]) -> bool:
+    """Wil de spreker dat Johan stopt? tokens zijn al genormaliseerd; het wake word mag erin staan of ontbreken."""
+    if len(tokens) > STOP_MAX_WORDS:
+        return False
+    rest = [t for t in tokens if t and t not in wake_words and t not in STOP_FILLER]
+    i, core = 0, False
+    while i < len(rest):
+        if i + 1 < len(rest) and any(rest[i] in a and rest[i + 1] in b for a, b in STOP_PAIRS):
+            i, core = i + 2, True
+        elif rest[i] in STOP_SINGLE:
+            i, core = i + 1, True
+        elif core and rest[i] in STOP_TAIL:
+            i += 1
+        else:
+            return False
+    return core
 
 
 @dataclass
@@ -102,6 +134,10 @@ class Listener:
         """Wacht Johan nog op een vraag (na een kaal "Hé Johan")?"""
         now = time.monotonic()
         return any(sp.armed_until > now for sp in self.speakers.values())
+
+    def disarm(self) -> None:
+        for sp in self.speakers.values():
+            sp.armed_until = 0.0
 
     def arm(self, clid: int) -> None:
         if not self.should_listen(clid):
@@ -173,24 +209,28 @@ class Listener:
 
     async def _process(self, clid: int, pcm48: bytes, armed: bool) -> None:
         pcm16 = await asyncio.to_thread(to_16k, pcm48)
-        if armed:
-            # Vervolgvraag na alleen "Hé Johan": geen wake word nodig.
-            if self.diagnose:
-                self.diagnose(clid, len(pcm16) / 2 / OUT_RATE, "", "vervolgvraag, direct naar Gemini")
-            await self.handler(Detection(clid, pcm16, [], "followup"))
-            return
-        window = pcm16[: int(WAKE_WINDOW_S * OUT_RATE) * 2]
-        words = await asyncio.to_thread(self.stt.transcribe, window)
-        tokens = [normalize(w.get("word", "")) for w in words]
-        hits = [i for i, t in enumerate(tokens) if t in self.wake_words]
         duration = len(pcm16) / 2 / OUT_RATE
+        tokens: list[str] = []
+        if not armed or duration <= STOP_MAX_S:
+            window = pcm16[: int(WAKE_WINDOW_S * OUT_RATE) * 2]
+            words = await asyncio.to_thread(self.stt.transcribe, window)
+            tokens = [normalize(w.get("word", "")) for w in words]
+        if armed:
+            # Vervolgvraag na alleen "Hé Johan": geen wake word nodig, wel lokaal op "stop" letten.
+            kind = "stop" if is_stop(tokens, self.wake_words) else "followup"
+            if self.diagnose:
+                self.diagnose(clid, duration, " ".join(tokens),
+                              "stop" if kind == "stop" else "vervolgvraag, direct naar Gemini")
+            await self.handler(Detection(clid, pcm16, tokens, kind))
+            return
+        hits = [i for i, t in enumerate(tokens) if t in self.wake_words]
         if not hits:
             log.debug("no wake word in: %s", " ".join(tokens))
             if self.diagnose:
                 self.diagnose(clid, duration, " ".join(tokens), "geen wake word")
             return
         rest = [t for t in tokens[hits[0] + 1:] if t]
-        if rest and len(tokens) <= 4 and set(rest) & STOP_WORDS:
+        if is_stop(tokens, self.wake_words):
             kind = "stop"
         elif not rest and duration - float(words[hits[0]].get("end", 0)) < 0.7:
             kind = "wake_only"
