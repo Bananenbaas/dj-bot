@@ -150,6 +150,12 @@ table.people input, table.people select { min-width: 9rem; }
 svg.bars { width: 100%; height: 10rem; display: block; }
 svg.bars rect { fill: var(--accent); }
 svg.bars rect:hover { fill: var(--ok); }
+svg.bars.voice rect:hover { fill: var(--accent); }
+svg.bars rect.piper, svg.bars.voice rect.piper:hover { fill: var(--bad); }
+svg.bars.voice g:hover rect { opacity: 0.8; }
+.swatch { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; background: var(--accent); vertical-align: -0.05em; }
+.swatch.piper { background: var(--bad); }
+.voice-status { margin: 0 0 0.5rem; }
 .scroll { overflow-x: auto; }
 .periods { margin-bottom: 1.25rem; }
 /* brede cijfertabel: ook op mobiel een tabel, horizontaal scrollen */

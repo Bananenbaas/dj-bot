@@ -76,6 +76,12 @@ CREATE TABLE IF NOT EXISTS stats_events (
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, uid, kind)
 );
+CREATE TABLE IF NOT EXISTS tts_usage (
+    day   TEXT NOT NULL,
+    kind  TEXT NOT NULL,
+    count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, kind)
+);
 """
 
 MAX_MEMORIES_PER_PERSON = 20
@@ -257,6 +263,16 @@ class Database:
 
     def delete_memory(self, memory_id: int, uid: str) -> None:
         self.execute("DELETE FROM memories WHERE id = ? AND uid = ?", (memory_id, uid))
+
+    # --- gebruik Gemini-stem ---
+
+    def add_tts_usage(self, day: str, kinds: tuple[str, ...]) -> None:
+        for kind in kinds:
+            self.execute("INSERT INTO tts_usage (day, kind, count) VALUES (?, ?, 1) "
+                         "ON CONFLICT(day, kind) DO UPDATE SET count = count + 1", (day, kind))
+
+    def tts_usage(self, since: str) -> list[sqlite3.Row]:
+        return self.query("SELECT day, kind, count FROM tts_usage WHERE day >= ? ORDER BY day", (since,))
 
     # --- log ---
 

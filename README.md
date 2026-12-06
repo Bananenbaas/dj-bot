@@ -155,9 +155,14 @@ Wil je overal dezelfde stem, kies dan bij **Instellingen → Stem** de spraakmot
 - **Model**: 3.8 Flash (aanbevolen, ±3 s per zin) of 3.8 Flash Lite (sneller).
 - De tekst gaat naar Google en elk bericht duurt 2 à 3 seconden langer dan met Piper. Teksten die terugkomen (welkom,
   vaste berichten) worden bewaard in `/data/tts-cache` (max. 500 bestanden / 200 MB) en kosten daarna niets meer.
-- Lukt het niet (limiet bereikt, storing, geen sleutel), dan spreekt Johan met de Piper-stem en staat er een regel in het
-  logboek; na "limiet bereikt" probeert hij het 10 minuten niet. Hoeveel je gratis mag, zie je in AI Studio onder
-  *Rate limits*. Onder de instellingen zie je hoe vaak het vandaag via Google, uit de opslag of via Piper ging.
+- Lukt het niet (limiet bereikt, time-out, storing, geen sleutel), dan spreekt Johan met de Piper-stem. Na "limiet
+  bereikt" probeert hij het 10 minuten niet, na een andere fout 1 minuut; het logboek meldt dat één keer, met de
+  eindtijd. Hoeveel je gratis mag, zie je in AI Studio onder *Rate limits*. Een tekst die met Piper ging, wordt niet
+  bewaard: de volgende keer probeert hij die gewoon weer via Google.
+- **Statistieken → Stem (Gemini)** toont of de Gemini-stem werkt of gepauzeerd is (tot wanneer en waarom), de laatste
+  fout, en per dag hoe vaak het via Google, uit de opslag, via Piper (met reden) of lokaal vanwege privacy ging. Dit
+  wordt altijd geteld, ook als het script Statistieken uit staat, en een jaar bewaard. Onder de instellingen staat
+  hetzelfde voor vandaag.
 - Een bericht met de naam van iemand met **privacy aan** gaat niet naar Google, maar wordt met Piper gesproken.
 
 ## Stille momenten

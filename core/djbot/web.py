@@ -25,7 +25,7 @@ from . import sounds as sound_store
 from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
 from .ai.live import VOICES as LIVE_VOICES
-from .tts.gemini_voice import MODELS as TTS_MODELS
+from .tts.gemini_voice import MODELS as TTS_MODELS, REASONS as GEMINI_REASONS
 from .runtime import HOME_MODES, Bot, Client
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
@@ -336,6 +336,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "live_voices": LIVE_VOICES,
             "tts_models": TTS_MODELS,
             "tts_usage": bot.tts_usage_today(),
+            "tts_status": bot.tts.gemini.status(),
+            "reasons": GEMINI_REASONS,
             "has_key": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
             "backups": backup.listing(cfg.data_dir),
             "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
@@ -486,7 +488,24 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             bars.append({"day": d, "hours": (r["seconds"] if r else 0) / 3600, "people": r["people"] if r else 0})
         peak = max((b["hours"] for b in bars), default=0) or 1
         return render(request, "stats.html", people=people, events=events, bars=bars, peak=peak, days=days,
-                      enabled="stats" in bot.scripts)
+                      enabled="stats" in bot.scripts, voice=voice_stats(since, days, today))
+
+    def voice_stats(since: str, days: int, today) -> dict:
+        per_day: dict[str, dict[str, int]] = defaultdict(dict)
+        totals: dict[str, int] = defaultdict(int)
+        for r in db.tts_usage(since):
+            per_day[r["day"]][r["kind"]] = r["count"]
+            totals[r["kind"]] += r["count"]
+        bars = []
+        for i in range(days):
+            d = (today - timedelta(days=days - 1 - i)).isoformat()
+            u = per_day.get(d, {})
+            bars.append({"day": d, "google": u.get("gemini", 0) + u.get("cached", 0),
+                         "piper": u.get("fallback", 0) + u.get("local", 0), **u})
+        peak = max((b["google"] + b["piper"] for b in bars), default=0)
+        return {"totals": totals, "bars": bars, "peak": peak or 1, "any": peak > 0,
+                "status": bot.tts.gemini.status(), "provider": bot.setting("tts_provider"),
+                "reasons": GEMINI_REASONS}
 
     # --- mensen ---
 

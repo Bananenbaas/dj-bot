@@ -7,7 +7,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import audio, backup
@@ -18,11 +18,13 @@ from .db import Database
 from .scripts import REGISTRY, Script
 from .scripts.base import BBCODE_RE, TEXT_PRIVATE, parse_command
 from .tts import TTS
-from .tts.gemini_voice import DEFAULT_MODEL as DEFAULT_TTS_MODEL, GeminiVoicePaused
+from .tts.gemini_voice import DEFAULT_MODEL as DEFAULT_TTS_MODEL, GeminiVoiceError, GeminiVoicePaused
 from .tts.piper import DEFAULT_VOICE
 
 log = logging.getLogger("djbot.runtime")
 
+
+TTS_USAGE_KEEP_DAYS = 366
 
 DEFAULT_SETTINGS = {
     "tts_provider": "piper",
@@ -108,7 +110,17 @@ class Bot:
     # --- levenscyclus ---
 
     def _migrate(self) -> None:
-        """Het oude script 'Vast kanaal' is een kerninstelling geworden (idempotent)."""
+        """Oude vormen omzetten (idempotent)."""
+        # Telling Gemini-stem stond eerst alleen voor vandaag in een instelling.
+        old = self.db.get_setting("tts_gemini_usage")
+        if isinstance(old, dict):
+            day = old.get("date")
+            for kind, n in old.items():
+                if day and kind != "date" and isinstance(n, int):
+                    self.db.execute("INSERT OR IGNORE INTO tts_usage (day, kind, count) VALUES (?, ?, ?)",
+                                    (day, kind, n))
+            self.db.execute("DELETE FROM settings WHERE key = 'tts_gemini_usage'")
+        # Het oude script 'Vast kanaal' is een kerninstelling geworden.
         rows = self.db.query("SELECT enabled, settings FROM scripts WHERE id = 'sticky'")
         if not rows:
             return
@@ -147,6 +159,7 @@ class Bot:
                 if time.monotonic() - last_cleanup >= 3600:
                     last_cleanup = time.monotonic()
                     self.db.cleanup_log()
+                    self.db.execute("DELETE FROM tts_usage WHERE day < ?", (self._day(-TTS_USAGE_KEEP_DAYS),))
                 if self.setting("backup_enabled") and await asyncio.to_thread(backup.due, self.cfg.data_dir):
                     await self.make_backup()
             except Exception as exc:  # één fout mag het onderhoud niet voorgoed stoppen
@@ -547,8 +560,15 @@ class Bot:
                 text, self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_model") or DEFAULT_TTS_MODEL,
                 self.setting("tts_gemini_style") or "", persist=source != "ai")
         except Exception as exc:
-            self._tts_usage("fallback")
-            if not isinstance(exc, GeminiVoicePaused):
+            reason = exc.reason if isinstance(exc, GeminiVoiceError) else "error"
+            self._tts_usage("fallback", reason)
+            if isinstance(exc, GeminiVoicePaused):
+                pass  # al gemeld toen de pauze begon
+            elif isinstance(exc, GeminiVoiceError) and exc.pause_s:
+                until = datetime.fromtimestamp(self.tts.gemini.paused_until_ms / 1000, ZoneInfo(self.cfg.timezone))
+                self.db.log("warning", "tts", f"Gemini-stem {exc.pause_s // 60} min gepauzeerd "
+                                              f"({self.tts.gemini.pause_reason}), tot {until:%H:%M} Piper: {exc}")
+            else:
                 self.db.log("warning", "tts", f"Gemini-stem mislukt, Piper gebruikt: {exc}")
             return None
         self._tts_usage("cached" if cached else "gemini")
@@ -563,18 +583,15 @@ class Bot:
                     return True
         return False
 
-    def _tts_usage(self, kind: str) -> None:
-        today = datetime.now(ZoneInfo(self.cfg.timezone)).date().isoformat()
-        usage = self.db.get_setting("tts_gemini_usage", {})
-        if usage.get("date") != today:
-            usage = {"date": today}
-        usage[kind] = usage.get(kind, 0) + 1
-        self.db.set_setting("tts_gemini_usage", usage)
+    def _day(self, offset: int = 0) -> str:
+        return (datetime.now(ZoneInfo(self.cfg.timezone)).date() + timedelta(days=offset)).isoformat()
+
+    def _tts_usage(self, kind: str, reason: str = "") -> None:
+        """Telt per dag: gemini, cached, local, fallback (+ fallback_<reden>). Altijd, los van het script Statistieken."""
+        self.db.add_tts_usage(self._day(), (kind, f"{kind}_{reason}") if reason else (kind,))
 
     def tts_usage_today(self) -> dict:
-        today = datetime.now(ZoneInfo(self.cfg.timezone)).date().isoformat()
-        usage = self.db.get_setting("tts_gemini_usage", {})
-        return usage if usage.get("date") == today else {}
+        return {r["kind"]: r["count"] for r in self.db.tts_usage(self._day())}
 
     async def play_sound(self, sound_id: str, volume: int | None = None, source: str = "web") -> audio.PlayItem | None:
         row = self.db.get_sound(sound_id)

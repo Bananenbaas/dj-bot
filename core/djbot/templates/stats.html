@@ -2,7 +2,7 @@
 {% block title %}Statistieken{% endblock %}
 {% block content %}
 <h1>Statistieken</h1>
-{% if not enabled %}<p class="notice error" role="status">Het script Statistieken staat uit: er wordt niets bijgehouden. Zet het aan bij <a href="/scripts/stats">Scripts</a>.</p>{% endif %}
+{% if not enabled %}<p class="notice error" role="status">Het script Statistieken staat uit: online-tijd en tellers per persoon worden niet bijgehouden. Zet het aan bij <a href="/scripts/stats">Scripts</a>. Het blok Stem telt altijd.</p>{% endif %}
 <nav class="row wrap periods" aria-label="Periode">
   {% for d, label in [(7, "7 dagen"), (30, "30 dagen"), (90, "90 dagen"), (365, "Jaar")] %}
   <a class="button" href="/stats?days={{ d }}" {% if d == days %}aria-current="page"{% endif %}>{{ label }}</a>
@@ -39,6 +39,29 @@
     </tbody>
   </table>
   </div>
+  {% else %}<p class="muted">Nog geen gegevens in deze periode.</p>{% endif %}
+</section>
+<section class="card">
+  <h2>Stem (Gemini)</h2>
+  {% set st = voice.status %}{% set provider = voice.provider %}{% include "partials/voice_status.html" %}
+  {% set t = voice.totals %}
+  <dl class="kv">
+    <dt>Via Google</dt><dd>{{ t.gemini or 0 }}×</dd>
+    <dt>Uit opslag</dt><dd>{{ t.cached or 0 }}× <span class="muted">(eerder gemaakt, kost geen limiet)</span></dd>
+    <dt>Piper als reserve</dt><dd>{{ t.fallback or 0 }}×{% if t.fallback %} <span class="muted">({% for k, label in voice.reasons.items() if t["fallback_" ~ k] %}{{ label }} {{ t["fallback_" ~ k] }}×{{ ", " if not loop.last }}{% endfor %})</span>{% endif %}</dd>
+    <dt>Lokaal vanwege privacy</dt><dd>{{ t.local or 0 }}×</dd>
+  </dl>
+  {% if voice.any %}
+  {% set w = 100 / (voice.bars|length) %}
+  <svg class="bars voice" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="Gemini-stem per dag: Google en Piper">
+    {% for b in voice.bars %}
+    {% set hg = (b.google / voice.peak * 38) %}{% set hp = (b.piper / voice.peak * 38) %}
+    <g><title>{{ b.day }}: {{ b.gemini or 0 }}× via Google, {{ b.cached or 0 }}× uit opslag, {{ b.fallback or 0 }}× Piper als reserve{% if b.local %}, {{ b.local }}× lokaal vanwege privacy{% endif %}</title>
+    <rect x="{{ '%.3f'|format(loop.index0 * w + w * 0.1) }}" y="{{ '%.3f'|format(40 - hg) }}" width="{{ '%.3f'|format(w * 0.8) }}" height="{{ '%.3f'|format(hg) }}"></rect>
+    <rect class="piper" x="{{ '%.3f'|format(loop.index0 * w + w * 0.1) }}" y="{{ '%.3f'|format(40 - hg - hp) }}" width="{{ '%.3f'|format(w * 0.8) }}" height="{{ '%.3f'|format(hp) }}"></rect></g>
+    {% endfor %}
+  </svg>
+  <p class="help"><span class="swatch"></span> Gemini-stem (via Google of uit opslag) · <span class="swatch piper"></span> Piper (reserve of privacy). Beweeg over een staaf voor details.</p>
   {% else %}<p class="muted">Nog geen gegevens in deze periode.</p>{% endif %}
 </section>
 {% endblock %}

@@ -39,6 +39,12 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Statistieken → Stem (Gemini)**: per dag hoe vaak de Gemini-stem via Google, uit de opslag, via Piper als reserve (met
+  reden: limiet bereikt, time-out, fout bij Google, pauze na eerdere fout, geen sleutel) of lokaal vanwege privacy sprak,
+  met een staafgrafiek per periode. Bovenaan staat of de Gemini-stem werkt of gepauzeerd is (tot wanneer en waarom) en
+  de laatste fout; dezelfde status staat bij *Instellingen → Gemini-stem*. De telling van vandaag gaat mee over.
+- Logboek: begint de Gemini-stem een pauze, dan staat er één regel met de duur, reden en eindtijd ("Gemini-stem 10 min
+  gepauzeerd (limiet bereikt), tot 21:40 Piper").
 - AI-pagina: **Na "stop" zoveel minuten niet reageren** (0–60, standaard 0). Johan negeert dan even elke vraag;
   "stop" zelf werkt altijd.
 - **Overal dezelfde stem**: spraakmotor **Gemini** bij *Instellingen → Stem* gebruikt het Gemini-voorleesmodel met
