@@ -7,6 +7,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Na "limiet bereikt" pauzeerde de Gemini-stem altijd 10 minuten en probeerde hij het daarna steeds opnieuw, ook als de
+  daglimiet op was. Johan gebruikt nu de wachttijd die Google meegeeft: bij de minuutlimiet meestal minder dan een
+  minuut, bij de daglimiet tot 09:00. Het logboek en Statistieken tonen per model welke limiet op is en tot wanneer.
 - "Hou je mond" of "kop dicht" tegen Johan hielp niet: in een gesprek bleef hij luisteren en antwoorden, en buiten een
   gesprek werkten alleen korte zinnen die met "Johan" begonnen. Stoppen werkt nu met veel meer zinnen ("Johan, houd je
   mond dicht", "hou je bek, Johan", "stop met praten"), ook direct na "Hé Johan" en midden in een gesprek (zonder
@@ -39,6 +42,13 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Reservemodellen voor de Gemini-stem** (*Instellingen → Gemini-stem*, standaard aan): het gratis voorleesmodel mag
+  maar 10 zinnen per dag. Is de limiet van het gekozen model op, dan probeert Johan 3.8 Flash Lite en 3.1 Flash (elk
+  een eigen limiet) voordat hij Piper gebruikt. 3.1 Flash is ook als hoofdmodel te kiezen. Een bewaarde tekst komt uit
+  de opslag, van welk model ook.
+- *Willekeurige berichten*: **'s Nachts ook zonder publiek, om de Gemini-stem te vullen** (standaard uit). Van 00:00
+  tot de daglimiet van Google opnieuw begint (09:00) zegt Johan in een leeg kanaal alleen berichten die nog niet
+  bewaard zijn; daarmee gebruikt hij wat er van de limiet over is.
 - **Statistieken → Stem (Gemini)**: per dag hoe vaak de Gemini-stem via Google, uit de opslag, via Piper als reserve (met
   reden: limiet bereikt, time-out, fout bij Google, pauze na eerdere fout, geen sleutel) of lokaal vanwege privacy sprak,
   met een staafgrafiek per periode. Bovenaan staat of de Gemini-stem werkt of gepauzeerd is (tot wanneer en waarom) en

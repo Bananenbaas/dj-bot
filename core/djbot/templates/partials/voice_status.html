@@ -1,6 +1,8 @@
 <p class="voice-status">
-  {% if st.paused %}<span class="pill warn">Gepauzeerd</span> tot {{ (st.until_ms|time)[-8:-3] }} ({{ st.reason }}); tot dan spreekt Johan met Piper.
-  {% elif provider != "gemini" %}<span class="pill">Niet in gebruik</span> De spraakmotor staat niet op Gemini.
+  {% if provider != "gemini" %}<span class="pill">Niet in gebruik</span> De spraakmotor staat niet op Gemini.
+  {% elif st.paused %}<span class="pill warn">Gepauzeerd</span> tot {{ (st.until_ms|time)[-8:-3] }} ({{ st.reason }}); tot dan spreekt Johan met Piper.
+  {% elif st.using %}<span class="pill ok">Werkt</span> via {{ st.using }}.
   {% else %}<span class="pill ok">Werkt</span>{% endif %}
 </p>
+{% if provider == "gemini" and st.models|length > 1 %}<p class="help">{% for m in st.models %}{{ m.label }}: {% if m.limit %}{{ m.limit }} bereikt, weer om {{ (m.until_ms|time)[-8:-3] }}{% else %}beschikbaar{% endif %}{{ " · " if not loop.last }}{% endfor %}</p>{% endif %}
 {% if st.last_error %}<p class="help">Laatste fout ({{ st.last_error_ms|time }}): {{ st.last_error }}</p>{% endif %}

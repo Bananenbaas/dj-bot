@@ -116,10 +116,22 @@ class RandomTTS(Script):
         Field("min_minutes", "Minimaal aantal minuten ertussen", "number", default=30, min=1, max=1440),
         Field("max_minutes", "Maximaal aantal minuten ertussen", "number", default=45, min=1, max=1440),
         Field("only_with_listeners", "Alleen als er iemand in het kanaal van de bot is", "bool", default=True),
+        Field("night_fill", "'s Nachts ook zonder publiek, om de Gemini-stem te vullen", "bool", default=False,
+              help="Van 00:00 tot de daglimiet van Google opnieuw begint (meestal 09:00) zegt Johan zonder publiek alleen berichten "
+                   "die de Gemini-stem nog niet bewaard heeft. Zo gebruikt hij wat er van de limiet over is, en kosten die "
+                   "berichten overdag niets meer. Alleen bij spraakmotor Gemini; is alles bewaard, dan zegt hij niets."),
     ]
 
     async def start(self):
         self.spawn(self._loop())
+
+    def _choices(self) -> list[str]:
+        """Berichten die nu mogen: alles met publiek; zonder publiek alleen 's nachts nog niet bewaarde (of niets)."""
+        if not self.s["only_with_listeners"] or self.bot.has_listeners():
+            return self.s["messages"]
+        if self.s["night_fill"] and self.bot.fill_window():
+            return self.bot.fill_candidates(self.s["messages"])
+        return []
 
     async def _loop(self):
         lo, hi = _interval_minutes(self.s["min_minutes"], self.s["max_minutes"], 30, 45)
@@ -127,15 +139,13 @@ class RandomTTS(Script):
             minutes = random.randint(lo, hi)
             self.info(f"volgend bericht over {minutes} minuten")
             await asyncio.sleep(minutes * 60)
-            if not self.s["messages"]:
-                continue
-            if self.s["only_with_listeners"] and not self.bot.has_listeners():
+            if not self._choices():
                 continue
             if not await self.bot.wait_quiet(self.id):
                 continue
-            # Het wachten kan lang duren: is er nog iemand?
-            if (self.s["only_with_listeners"] and not self.bot.has_listeners()) or \
-                    not await self.bot.say(random.choice(self.s["messages"]), source=self.id):
+            # Het wachten kan lang duren: opnieuw kijken (iemand weg, of intussen bewaard).
+            choices = self._choices()
+            if not choices or not await self.bot.say(random.choice(choices), source=self.id):
                 self.bot.release_ambient()
 
 

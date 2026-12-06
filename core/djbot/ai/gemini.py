@@ -53,9 +53,10 @@ def response_schema(tools: list[dict]) -> dict:
 
 
 class LLMError(Exception):
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, details: list | None = None):
         super().__init__(message)
         self.status = status
+        self.details = details or []  # error.details van Google (QuotaFailure, RetryInfo, ...)
 
 
 def _request(method: str, path: str, key: str, body: dict | None = None, timeout: float = 45) -> dict:
@@ -69,12 +70,14 @@ def _request(method: str, path: str, key: str, body: dict | None = None, timeout
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read(10 * 1024 * 1024))
     except urllib.error.HTTPError as exc:
-        detail = ""
+        detail, details = "", []
         try:
-            detail = json.loads(exc.read(65536)).get("error", {}).get("message", "")
+            err = json.loads(exc.read(65536)).get("error", {})
+            detail = str(err.get("message", ""))
+            details = [d for d in err.get("details", []) if isinstance(d, dict)]
         except Exception:
             pass
-        raise LLMError(f"Gemini HTTP {exc.code}: {detail[:200]}", exc.code) from exc
+        raise LLMError(f"Gemini HTTP {exc.code}: {detail[:200]}", exc.code, details) from exc
     except (urllib.error.URLError, TimeoutError) as exc:
         raise LLMError(f"Gemini onbereikbaar: {exc}") from exc
 

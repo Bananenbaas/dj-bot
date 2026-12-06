@@ -36,8 +36,11 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                       terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
   djbot/tts/          providers: piper (lokaal), google (onofficieel), gemini (gemini_voice.py: voorleesmodel met de
                       Live-stemmen; opslag in /data/tts-cache op sha256(model, stem, prompt), LRU 500 bestanden/200 MB;
-                      na 429 10 min pauze, andere fout 1 min; `GeminiVoiceError.reason`, `status()` voor de GUI).
-                      `Bot._gemini_voice` → bij elke fout Piper (`tts_voice`) als reserve
+                      opslag gezocht over alle modellen in de rij). Rij `chain()`: gekozen model, dan de andere uit
+                      `MODELS` (setting `tts_gemini_fallback`). 429 → alleen dat model een pauze (`limits`, duur uit
+                      RetryInfo/QuotaFailure, `quota_pause`) en door naar het volgende; andere fout → 1 min alles. Logt
+                      zelf (`log`, door Bot gezet). `Bot._gemini_voice` → bij elke fout Piper (`tts_voice`) als reserve.
+                      `Bot.fill_window`/`fill_candidates`: nachtvulling van Willekeurige berichten (`night_fill`)
   tabel tts_usage            telling Gemini-stem per dag + soort (gemini/cached/local/fallback + fallback_<reden>), altijd
                              (los van het script Statistieken), 366 dagen (`_maintenance`); vroeger instelling `tts_gemini_usage`
                              (`Bot._migrate` zet die om)
@@ -248,6 +251,13 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   "Johan" vooraan → `is_stop` op Googles transcriptie + functie `stop`, en een ruimere zinnenlijst. Gemini transcribeert
   "Hé" als "Hey" (staat in de stopwoordjes). Vosk verstaat "kappen" als "kopen" (bewust niet toegevoegd). Google
   accepteert een functiedeclaratie zonder `parameters` (getest).
+- **Gemini-stem viel vaak terug op Piper** (06-12-2026) → gratis voorleesmodel: 10 per dag en 3 per minuut, per model
+  → rij van modellen, elk een eigen limiet. Google zegt in de 429 zelf welke limiet (`QuotaFailure.violations[].quotaId`
+  `GenerateRequestsPerDay…`/`…PerMinute…`) en hoe lang (`RetryInfo.retryDelay`, bij de dag tot middernacht Pacific =
+  09:00 NL) → `LLMError.details`. Model-ID's: `gemini-3.1-flash-tts-preview` (geeft L16), `gemini-3.8-flash-lite-tts`
+  (geeft WAV). `gemini-2.5-flash-preview-tts` werkt, maar deed er 48 s over (eerste poging na 30 s afgebroken): niet in de rij.
+- **Nachtvulling alleen in het venster tot de reset** → "Alleen met publiek" uitzetten laat Johan overdag de daglimiet aan
+  een leeg kanaal opmaken; daarom een aparte optie die alleen van 00:00 tot de reset en alleen nog niet bewaarde teksten zegt.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

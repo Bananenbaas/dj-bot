@@ -152,18 +152,30 @@ Wil je overal dezelfde stem, kies dan bij **Instellingen → Stem** de spraakmot
 - Johan gebruikt dan voor alles (welkom, timers, meldingen, antwoorden) dezelfde stem als in de gespreksmodus. Je kiest
   de stem op één plek; de AI-pagina toont dezelfde keuze.
 - Optioneel een **spreekstijl**, bijv. "in plat Rotterdams" of "vrolijk".
-- **Model**: 3.8 Flash (aanbevolen, ±3 s per zin) of 3.8 Flash Lite (sneller).
+- **Model**: 3.8 Flash (aanbevolen, ±3 s per zin), 3.8 Flash Lite (sneller) of 3.1 Flash.
+- **Gratis limiet: per model maar 10 zinnen per dag en 3 per minuut** (december 2026; zie AI Studio → *Rate limits*).
+  Elk model heeft een eigen limiet. Met **Andere modellen gebruiken als de limiet op is** (standaard aan) probeert Johan
+  na het gekozen model de andere twee voordat hij Piper gebruikt: samen 30 per dag. Ze klinken net iets anders.
+  2.5 Flash TTS zit er bewust niet bij (48 s per zin). De daglimiet begint om middernacht Pacific-tijd opnieuw: 09:00
+  in Nederland.
 - De tekst gaat naar Google en elk bericht duurt 2 à 3 seconden langer dan met Piper. Teksten die terugkomen (welkom,
   vaste berichten) worden bewaard in `/data/tts-cache` (max. 500 bestanden / 200 MB) en kosten daarna niets meer.
-- Lukt het niet (limiet bereikt, time-out, storing, geen sleutel), dan spreekt Johan met de Piper-stem. Na "limiet
-  bereikt" probeert hij het 10 minuten niet, na een andere fout 1 minuut; het logboek meldt dat één keer, met de
-  eindtijd. Hoeveel je gratis mag, zie je in AI Studio onder *Rate limits*. Een tekst die met Piper ging, wordt niet
-  bewaard: de volgende keer probeert hij die gewoon weer via Google.
-- **Statistieken → Stem (Gemini)** toont of de Gemini-stem werkt of gepauzeerd is (tot wanneer en waarom), de laatste
-  fout, en per dag hoe vaak het via Google, uit de opslag, via Piper (met reden) of lokaal vanwege privacy ging. Dit
+- Lukt het niet (limiet van alle modellen bereikt, time-out, storing, geen sleutel), dan spreekt Johan met de
+  Piper-stem. Bij een limiet slaat hij dat model over zo lang als Google aangeeft (daglimiet: tot 09:00; minuutlimiet:
+  meestal minder dan een minuut); na een andere fout probeert hij het 1 minuut niet. Het logboek meldt elke pauze één
+  keer, met de eindtijd. Een tekst die met Piper ging, wordt niet bewaard: de volgende keer probeert hij die weer via
+  Google. Een bewaarde tekst komt uit de opslag, van welk model ook.
+- **Statistieken → Stem (Gemini)** toont of de Gemini-stem werkt of gepauzeerd is (tot wanneer en waarom), per model of
+  het beschikbaar is, de laatste fout, en per dag hoe vaak het via Google (ook per model), uit de opslag, via Piper (met
+  reden) of lokaal vanwege privacy ging. Dit
   wordt altijd geteld, ook als het script Statistieken uit staat, en een jaar bewaard. Onder de instellingen staat
   hetzelfde voor vandaag.
 - Een bericht met de naam van iemand met **privacy aan** gaat niet naar Google, maar wordt met Piper gesproken.
+- **Opslag 's nachts vullen**: zet bij *Willekeurige berichten* **'s Nachts ook zonder publiek, om de Gemini-stem te
+  vullen** aan. Tussen 00:00 en 09:00 zegt Johan dan, ook in een leeg kanaal, alleen berichten die nog niet bewaard
+  zijn. Zo gebruikt hij wat er van de daglimiet over is (anders vervalt dat om 09:00), en kosten die berichten overdag
+  niets meer. Zet "Alleen als er iemand in het kanaal van de bot is" dan níét uit: overdag zou hij de limiet anders al
+  aan een leeg kanaal opmaken.
 
 ## Stille momenten
 

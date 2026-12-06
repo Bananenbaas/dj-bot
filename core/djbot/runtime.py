@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -18,7 +19,7 @@ from .db import Database
 from .scripts import REGISTRY, Script
 from .scripts.base import BBCODE_RE, TEXT_PRIVATE, parse_command
 from .tts import TTS
-from .tts.gemini_voice import DEFAULT_MODEL as DEFAULT_TTS_MODEL, GeminiVoiceError, GeminiVoicePaused
+from .tts.gemini_voice import DEFAULT_MODEL as DEFAULT_TTS_MODEL, GeminiVoiceError, next_reset
 from .tts.piper import DEFAULT_VOICE
 
 log = logging.getLogger("djbot.runtime")
@@ -40,6 +41,7 @@ DEFAULT_SETTINGS = {
     "backup_keep": 7,
     "tts_gemini_model": DEFAULT_TTS_MODEL,
     "tts_gemini_style": "",
+    "tts_gemini_fallback": True,
     "quiet_gap_minutes": 10,
     "quiet_wait_silence": True,
 }
@@ -89,6 +91,8 @@ class Bot:
         self.bridge = Bridge(cfg.bridge_host, cfg.bridge_port, cfg.bridge_token, self._on_event, self._on_voice)
         self.player = audio.Player(self.bridge)
         self.tts = TTS(cfg.data_dir)
+        self.tts.gemini.log = lambda message: self.db.log("warning", "tts", message)
+        self.tts.gemini.tz = ZoneInfo(cfg.timezone)
         self.sounds_dir = cfg.data_dir / "sounds"
         self.sounds_dir.mkdir(parents=True, exist_ok=True)
         self.scripts: dict[str, Script] = {}
@@ -556,23 +560,46 @@ class Bot:
             self._tts_usage("local")  # naam van iemand met privacy aan gaat niet naar Google
             return None
         try:
-            pcm, cached = await self.tts.gemini.speak(
+            pcm, cached, model = await self.tts.gemini.speak(
                 text, self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_model") or DEFAULT_TTS_MODEL,
-                self.setting("tts_gemini_style") or "", persist=source != "ai")
+                self.setting("tts_gemini_style") or "", persist=source != "ai",
+                fallback=bool(self.setting("tts_gemini_fallback")))
         except Exception as exc:
             reason = exc.reason if isinstance(exc, GeminiVoiceError) else "error"
             self._tts_usage("fallback", reason)
-            if isinstance(exc, GeminiVoicePaused):
-                pass  # al gemeld toen de pauze begon
-            elif isinstance(exc, GeminiVoiceError) and exc.pause_s:
-                until = datetime.fromtimestamp(self.tts.gemini.paused_until_ms / 1000, ZoneInfo(self.cfg.timezone))
-                self.db.log("warning", "tts", f"Gemini-stem {exc.pause_s // 60} min gepauzeerd "
-                                              f"({self.tts.gemini.pause_reason}), tot {until:%H:%M} Piper: {exc}")
-            else:
+            if not (isinstance(exc, GeminiVoiceError) and exc.logged):  # pauzes meldt de stem zelf, één keer
                 self.db.log("warning", "tts", f"Gemini-stem mislukt, Piper gebruikt: {exc}")
             return None
-        self._tts_usage("cached" if cached else "gemini")
+        if cached:
+            self._tts_usage("cached")
+        else:
+            self._tts_usage("gemini", model=model)
         return pcm
+
+    def voice_chain(self) -> list[str]:
+        return self.tts.gemini.chain(self.setting("tts_gemini_model") or DEFAULT_TTS_MODEL,
+                                     bool(self.setting("tts_gemini_fallback")))
+
+    def voice_status(self) -> dict:
+        return self.tts.gemini.status(self.voice_chain())
+
+    def fill_window(self, now: datetime | None = None) -> bool:
+        """Nacht: van 00:00 tot de daglimieten van Google opnieuw beginnen (09:00 in Nederland). Wat er dan nog van
+        de limiet over is, vervalt anders."""
+        tz = ZoneInfo(self.cfg.timezone)
+        now = (now or datetime.now(tz)).astimezone(tz)
+        return next_reset(now).astimezone(tz).date() == now.date()
+
+    def fill_candidates(self, texts: list[str]) -> list[str]:
+        """Teksten die de Gemini-stem nog niet bewaard heeft en nu wel kan maken (vullen zonder publiek)."""
+        if self.setting("tts_provider") != "gemini" or not os.environ.get("GEMINI_API_KEY", "").strip():
+            return []
+        chain = self.voice_chain()
+        if not self.tts.gemini.available(chain):
+            return []
+        voice, style = self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_style") or ""
+        return [t for t in texts if " ".join(t.split()) and not self._names_privacy_person(t)
+                and not self.tts.gemini.cached(" ".join(t.split()), voice, style, chain)]
 
     def _names_privacy_person(self, text: str) -> bool:
         low = text.lower()
@@ -586,9 +613,11 @@ class Bot:
     def _day(self, offset: int = 0) -> str:
         return (datetime.now(ZoneInfo(self.cfg.timezone)).date() + timedelta(days=offset)).isoformat()
 
-    def _tts_usage(self, kind: str, reason: str = "") -> None:
-        """Telt per dag: gemini, cached, local, fallback (+ fallback_<reden>). Altijd, los van het script Statistieken."""
-        self.db.add_tts_usage(self._day(), (kind, f"{kind}_{reason}") if reason else (kind,))
+    def _tts_usage(self, kind: str, reason: str = "", model: str = "") -> None:
+        """Telt per dag: gemini (+ model:<id>), cached, local, fallback (+ fallback_<reden>). Altijd, los van het
+        script Statistieken."""
+        kinds = (kind,) + ((f"{kind}_{reason}",) if reason else ()) + ((f"model:{model}",) if model else ())
+        self.db.add_tts_usage(self._day(), kinds)
 
     def tts_usage_today(self) -> dict:
         return {r["kind"]: r["count"] for r in self.db.tts_usage(self._day())}

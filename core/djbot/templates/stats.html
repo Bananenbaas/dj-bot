@@ -50,6 +50,7 @@
     <dt>Uit opslag</dt><dd>{{ t.cached or 0 }}× <span class="muted">(eerder gemaakt, kost geen limiet)</span></dd>
     <dt>Piper als reserve</dt><dd>{{ t.fallback or 0 }}×{% if t.fallback %} <span class="muted">({% for k, label in voice.reasons.items() if t["fallback_" ~ k] %}{{ label }} {{ t["fallback_" ~ k] }}×{{ ", " if not loop.last }}{% endfor %})</span>{% endif %}</dd>
     <dt>Lokaal vanwege privacy</dt><dd>{{ t.local or 0 }}×</dd>
+    <dt>Via Google per model</dt><dd>{% for mid, label in voice.models %}{{ label.split(" (")[0] }} {{ t["model:" ~ mid] or 0 }}×{{ ", " if not loop.last }}{% endfor %}</dd>
   </dl>
   {% if voice.any %}
   {% set w = 100 / (voice.bars|length) %}

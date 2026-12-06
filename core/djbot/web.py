@@ -331,12 +331,12 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
                                                    "sound_volume", "nickname", "home_channel", "home_password",
                                                    "home_mode", "backup_enabled", "backup_keep",
                                                    "quiet_gap_minutes", "quiet_wait_silence", "tts_gemini_model",
-                                                   "tts_gemini_style")},
+                                                   "tts_gemini_style", "tts_gemini_fallback")},
             "live_voice": bot.assistant.setting("ai_live_voice"),
             "live_voices": LIVE_VOICES,
             "tts_models": TTS_MODELS,
             "tts_usage": bot.tts_usage_today(),
-            "tts_status": bot.tts.gemini.status(),
+            "tts_status": bot.voice_status(),
             "reasons": GEMINI_REASONS,
             "has_key": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
             "backups": backup.listing(cfg.data_dir),
@@ -408,6 +408,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
         db.set_setting("backup_keep", int(raw_keep))
         db.set_setting("tts_gemini_model", tts_model)
         db.set_setting("tts_gemini_style", tts_style)
+        db.set_setting("tts_gemini_fallback", form.get("tts_gemini_fallback") == "on")
         db.set_setting("ai_live_voice", gemini_voice)
         db.set_setting("quiet_gap_minutes", int(raw_gap))
         db.set_setting("quiet_wait_silence", form.get("quiet_wait_silence") == "on")
@@ -504,8 +505,8 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
                          "piper": u.get("fallback", 0) + u.get("local", 0), **u})
         peak = max((b["google"] + b["piper"] for b in bars), default=0)
         return {"totals": totals, "bars": bars, "peak": peak or 1, "any": peak > 0,
-                "status": bot.tts.gemini.status(), "provider": bot.setting("tts_provider"),
-                "reasons": GEMINI_REASONS}
+                "status": bot.voice_status(), "provider": bot.setting("tts_provider"),
+                "reasons": GEMINI_REASONS, "models": TTS_MODELS}
 
     # --- mensen ---
 

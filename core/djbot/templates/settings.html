@@ -68,6 +68,10 @@
         {% for mid, label in tts_models %}<option value="{{ mid }}" {% if values.tts_gemini_model == mid %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="tts_gemini_fallback" {% if values.tts_gemini_fallback %}checked{% endif %}> Andere modellen gebruiken als de limiet op is</label>
+      <p class="help">Elk model heeft een eigen gratis limiet (nu 10 per dag en 3 per minuut). Is die van het gekozen model op, dan probeert Johan de andere ({% for mid, label in tts_models %}{{ label.split(" (")[0] }}{{ ", " if not loop.last }}{% endfor %}) voordat hij Piper gebruikt. Ze klinken net iets anders. Een tekst die al bewaard is, komt uit de opslag, van welk model ook. De daglimiet begint om middernacht Pacific-tijd opnieuw (meestal 09:00 bij ons).</p>
+    </div>
     {% set st = tts_status %}{% set provider = values.tts_provider %}{% include "partials/voice_status.html" %}
     <p class="help">Vandaag: {{ tts_usage.gemini or 0 }}× via Google, {{ tts_usage.cached or 0 }}× uit opslag, {{ tts_usage.fallback or 0 }}× Piper als reserve{% if tts_usage.fallback %} ({% for k, label in reasons.items() if tts_usage["fallback_" ~ k] %}{{ label }} {{ tts_usage["fallback_" ~ k] }}×{{ ", " if not loop.last }}{% endfor %}){% endif %}{% if tts_usage.local %}, {{ tts_usage.local }}× lokaal vanwege privacy{% endif %}. Meer, per dag: <a href="/stats">Statistieken</a>.</p>
   </details>
