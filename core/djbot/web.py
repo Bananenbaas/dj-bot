@@ -26,7 +26,7 @@ from .ai import gemini
 from .ai.assistant import AI_DEFAULTS, DEFAULT_PERSONA, api_key
 from .ai.live import VOICES as LIVE_VOICES
 from .tts.gemini_voice import MODELS as TTS_MODELS, REASONS as GEMINI_REASONS
-from .runtime import HOME_MODES, Bot, Client
+from .runtime import AMBIENT_SOURCES, HOME_MODES, Bot, Client
 from .scripts import REGISTRY, ValidationError, parse_form
 from .scripts.base import Field
 
@@ -237,6 +237,7 @@ def create_app(bot: Bot, lifespan) -> FastAPI:
             "sounds": db.list_sounds(),
             "channels": sorted(bot.state.channels.items(), key=lambda kv: kv[1].lower()),
             "online": sorted(bot.state.clients.values(), key=lambda c: c.nick.lower()),
+            "quiet_gap": int(bot.setting("quiet_gap_minutes") or 0) if cls.id in AMBIENT_SOURCES else 0,
         }
 
     @app.get("/scripts/{script_id}")

@@ -7,6 +7,10 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Willekeurige berichten leken vast te lopen als de tussentijd in het script korter was dan de gedeelde rusttijd
+  (standaard 10 minuten): Johan wachtte dan zonder iets te melden. Het logboek zegt nu waarop hij wacht en tot hoe laat
+  (*"wacht op de rusttijd (tot 15:07)"*, *"wacht: er wordt gepraat"*), één keer per reden. De pagina van Willekeurige
+  berichten en Willekeurige geluiden waarschuwt als de minimale tussentijd korter is dan de rusttijd.
 - Na "limiet bereikt" pauzeerde de Gemini-stem altijd 10 minuten en probeerde hij het daarna steeds opnieuw, ook als de
   daglimiet op was. Johan gebruikt nu de wachttijd die Google meegeeft: bij de minuutlimiet meestal minder dan een
   minuut, bij de daglimiet tot 09:00. Het logboek en Statistieken tonen per model welke limiet op is en tot wanneer.

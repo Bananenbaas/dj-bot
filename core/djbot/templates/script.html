@@ -6,6 +6,9 @@
 <p class="muted">{{ cls.description }} — staat nu <strong>{{ "aan" if enabled else "uit" }}</strong>.</p>
 {% if request.query_params.get("saved") %}<p class="notice ok" role="status">Opgeslagen.</p>{% endif %}
 {% if errors %}<p class="notice error" role="alert">Niet opgeslagen: controleer de gemarkeerde velden.</p>{% endif %}
+{% if quiet_gap and (values.min_minutes or 0) < quiet_gap %}
+<p class="notice warn">De rusttijd is {{ quiet_gap }} minuten (<a href="/settings">Instellingen → Stille momenten</a>). Die geldt voor willekeurige berichten en geluiden samen, dus er zit altijd minstens {{ quiet_gap }} minuten tussen, ook als je hieronder minder kiest. Johan wacht dan tot de rusttijd voorbij is; in het logboek staat tot hoe laat.</p>
+{% endif %}
 <form method="post" action="/scripts/{{ cls.id }}" class="card stack">
   {% for f in cls.fields %}
   {% set v = values.get(f.key) %}

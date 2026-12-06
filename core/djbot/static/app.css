@@ -100,6 +100,8 @@ button.link { border: 0; background: none; }
 .notice { padding: 0.6rem 0.9rem; border-radius: 8px; margin: 0 0 1rem; }
 .notice.ok { background: var(--ok-bg); color: var(--ok); }
 .notice.error { background: var(--bad-bg); color: var(--bad); }
+.notice.warn { background: var(--warn-bg); color: var(--warn); }
+.notice a { color: inherit; }
 .flash-area { position: fixed; right: 1rem; bottom: 1rem; max-width: 26rem; z-index: 20; }
 .flash-area .notice { margin: 0; box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); }
 

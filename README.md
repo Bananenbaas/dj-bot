@@ -187,11 +187,13 @@ Wil je overal dezelfde stem, kies dan bij **Instellingen → Stem** de spraakmot
   ...): ze praten niet door een gesprek met Johan heen, maar komen daarna alsnog. Duurt een gesprek langer dan
   10 minuten, dan speelt het toch. Knoppen in de GUI (testen, geluid afspelen) wachten niet.
 - **Gedeelde rusttijd** (*Instellingen → Stille momenten*, standaard 10 minuten): na een willekeurig bericht óf
-  geluid komt er zolang niets willekeurigs.
+  geluid komt er zolang niets willekeurigs. Die wint van de tussentijd in het script: met 2-10 minuten in het script
+  en 10 minuten rusttijd komt er hooguit elke 10 minuten iets. De scriptpagina waarschuwt daarvoor.
 - **Wachten tot het stil is** (standaard aan): pas als er een paar seconden niemand in Johans kanaal praat.
 
-Lukt het niet binnen 10 minuten na de rusttijd, dan slaat Johan die keer over (zie het logboek) en kiest het script
-een nieuw moment.
+Moet Johan wachten, dan staat in het logboek waarop en (bij de rusttijd) tot hoe laat, bijvoorbeeld *"wacht op de
+rusttijd (tot 15:07)"* of *"wacht: er wordt gepraat"*. Lukt het niet binnen 10 minuten na de rusttijd, dan slaat hij
+die keer over (*"overgeslagen: …"*) en kiest het script een nieuw moment.
 
 ## Chatcommando's
 

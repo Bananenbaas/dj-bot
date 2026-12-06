@@ -696,6 +696,7 @@ class Bot:
         willekeurige berichten en geluiden niet vlak na elkaar komen."""
         gap = int(self.setting("quiet_gap_minutes") or 0) * 60 if ambient else 0
         deadline = time.monotonic() + QUIET_MAX_WAIT_S + gap  # rusttijd uitzitten, daarna max. 10 min op een stil moment
+        told: set[str] = set()
         while True:
             reason = self.quiet_reason(ambient)
             if reason is None:
@@ -706,7 +707,17 @@ class Bot:
                 if skip:
                     self.db.log("info", source, f"overgeslagen: {reason}")
                 return False
+            if ambient and reason not in told:  # elke reden één keer per wachtmoment: zichtbaar, geen spam
+                told.add(reason)
+                self.db.log("info", source, self._waiting(reason, gap))
             await asyncio.sleep(QUIET_POLL_S)
+
+    def _waiting(self, reason: str, gap: int) -> str:
+        if reason.startswith("rusttijd"):
+            left = gap - (time.monotonic() - self._last_ambient)
+            at = (datetime.now(ZoneInfo(self.cfg.timezone)) + timedelta(seconds=left)).strftime("%H:%M")
+            return f"wacht op de rusttijd (tot {at}, zie Instellingen → Stille momenten)"
+        return f"wacht: {reason}"
 
     async def move(self, channel: int, password: str = "") -> None:
         await self.bridge.command("move", channel, password)

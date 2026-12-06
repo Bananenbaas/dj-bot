@@ -258,6 +258,9 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   (geeft WAV). `gemini-2.5-flash-preview-tts` werkt, maar deed er 48 s over (eerste poging na 30 s afgebroken): niet in de rij.
 - **Nachtvulling alleen in het venster tot de reset** → "Alleen met publiek" uitzetten laat Johan overdag de daglimiet aan
   een leeg kanaal opmaken; daarom een aparte optie die alleen van 00:00 tot de reset en alleen nog niet bewaarde teksten zegt.
+- **"Willekeurige berichten loopt vast" na een korte tussentijd (2-10 min)** (06-12-2026) → de gedeelde rusttijd
+  (`quiet_gap_minutes`, 10 min) wint, en `wait_quiet` wachtte zonder logregel → elke reden één keer per wachtmoment loggen
+  (`Bot._waiting`, alleen opvulling) en een waarschuwing op de scriptpagina (`quiet_gap` in `script_ctx`, `AMBIENT_SOURCES`).
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
