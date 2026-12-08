@@ -1,16 +1,17 @@
-"""Extra scripts: timers, teams en willekeur, weer/Wikipedia, geplande berichten, peilingen, statistieken."""
+"""Extra scripts: timers, teams en willekeur, weer/Wikipedia, Wist je dat, geplande berichten, peilingen, statistieken."""
 from __future__ import annotations
 
 import asyncio
 import random
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from .. import info
 from ..db import now_ms
 from .base import BBCODE_RE, TEXT_PRIVATE, Command, Field, Script, parse_command
+from .builtin import _interval_minutes
 
 
 def join_names(names: list[str]) -> str:
@@ -481,6 +482,101 @@ def day_matches(rule: str, weekday: int) -> bool:
         or rule == str(weekday)
 
 
+FACTS_STOCK = 40  # zoveel weetjes hooguit alvast gemaakt (± 0,7 MB per stuk)
+FACTS_DAY_TRIES = 4
+
+
+class Facts(Script):
+    id = "facts"
+    name = "Wist je dat"
+    description = ("Vertelt op willekeurige momenten een weetje uit \"Wist je dat...\" van de Nederlandse Wikipedia "
+                   "(5 per dag van het jaar, samen ± 1.800). Een weetje komt pas na een jaar terug.")
+    fields = [
+        Field("days", "Welke weetjes", "select", default="random",
+              options=[("random", "Van een willekeurige dag van het jaar"), ("today", "Alleen die van vandaag")],
+              help="Willekeurig geeft de meeste afwisseling. Van vandaag zijn er 5; daarna zegt Johan die dag niets meer."),
+        Field("min_minutes", "Minimaal aantal minuten ertussen", "number", default=30, min=1, max=1440),
+        Field("max_minutes", "Maximaal aantal minuten ertussen", "number", default=45, min=1, max=1440),
+        Field("only_with_listeners", "Alleen als er iemand in het kanaal van de bot is", "bool", default=True),
+        Field("night_fill", "'s Nachts alvast weetjes maken met de Gemini-stem", "bool", default=False,
+              help=f"Van 00:00 tot de daglimiet van Google opnieuw begint (meestal 09:00) maakt Johan zonder publiek alvast "
+                   f"weetjes met wat er van de limiet over is, zonder iets te zeggen. Overdag vertelt hij die eerst, en "
+                   f"dan kosten ze niets. Na het vertellen gooit hij ze weg. Hooguit {FACTS_STOCK} op voorraad. "
+                   f"Alleen bij spraakmotor Gemini."),
+    ]
+
+    async def start(self):
+        self._empty_day: date | None = None
+        self.spawn(self._loop())
+
+    def _today(self) -> date:
+        return datetime.now(ZoneInfo(self.bot.cfg.timezone)).date()
+
+    async def _of_day(self, day: date) -> list[str]:
+        texts = await asyncio.to_thread(info.facts, day.day, day.month)
+        self.bot.db.add_facts(texts)
+        return self.bot.db.unsaid_facts(texts)
+
+    async def _fresh(self, ready: bool | None = None) -> str | None:
+        """Een nog niet verteld weetje. ready=True/False: alleen wat wel/niet al met de Gemini-stem bewaard is."""
+        days = [self._today()] if self.s["days"] == "today" else \
+            [date(2024, 1, 1) + timedelta(days=random.randrange(366)) for _ in range(FACTS_DAY_TRIES)]  # 2024: ook 29 feb
+        for day in days:
+            texts = await self._of_day(day)
+            if ready is not None:
+                texts = [t for t in texts if self.bot.voice_cached(t) == ready]
+            if texts:
+                return random.choice(texts)
+        return None
+
+    def _stock(self) -> list[str]:
+        return [t for t in self.bot.db.unsaid_facts() if self.bot.voice_cached(t)]
+
+    async def _pick(self) -> str | None:
+        if self.s["days"] == "today":
+            return await self._fresh(True) or await self._fresh()
+        stock = self._stock()
+        return random.choice(stock) if stock else await self._fresh()
+
+    async def _tell(self) -> None:
+        text = await self._pick()
+        if not text:
+            if self._empty_day != self._today():
+                self._empty_day = self._today()
+                self.info("geen nieuw weetje gevonden" if self.s["days"] == "random"
+                          else "alle weetjes van vandaag zijn al verteld")
+            return
+        if not await self.bot.wait_quiet(self.id):
+            return
+        if (self.s["only_with_listeners"] and not self.bot.has_listeners()) or \
+                not await self.bot.say(text, source=self.id):
+            self.bot.release_ambient()
+            return
+        self.bot.db.fact_said(text)
+        self.bot.forget_voice(text)
+
+    async def _prefill(self) -> None:
+        if len(self._stock()) >= FACTS_STOCK or not self.bot.voice_fillable():
+            return  # voorraad vol, of de Gemini-stem kan nu niet (geen Gemini, limiet op)
+        text = await self._fresh(False)
+        if text and await self.bot.prefill_voice(text, self.id):
+            self.info(f"weetje alvast gemaakt (voorraad: {len(self._stock())})")
+
+    async def _loop(self):
+        lo, hi = _interval_minutes(self.s["min_minutes"], self.s["max_minutes"], 30, 45)
+        while True:
+            minutes = random.randint(lo, hi)
+            self.info(f"volgend weetje over {minutes} minuten")
+            await asyncio.sleep(minutes * 60)
+            try:
+                if not self.s["only_with_listeners"] or self.bot.has_listeners():
+                    await self._tell()
+                elif self.s["night_fill"] and self.bot.fill_window():
+                    await self._prefill()
+            except info.InfoError as exc:
+                self.bot.db.log("warning", self.id, f"Wikipedia niet bereikbaar: {exc}")
+
+
 class Scheduled(Script):
     id = "schedule"
     name = "Geplande berichten"
@@ -738,4 +834,4 @@ class Stats(Script):
                 self.cleanup()
 
 
-EXTRA = [Timers, TeamsRandom, InfoLookup, Scheduled, Poll, Stats]
+EXTRA = [Timers, TeamsRandom, InfoLookup, Facts, Scheduled, Poll, Stats]

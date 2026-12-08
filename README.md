@@ -177,9 +177,26 @@ Wil je overal dezelfde stem, kies dan bij **Instellingen → Stem** de spraakmot
   niets meer. Zet "Alleen als er iemand in het kanaal van de bot is" dan níét uit: overdag zou hij de limiet anders al
   aan een leeg kanaal opmaken.
 
+## Wist je dat
+
+Het script **Wist je dat** vertelt op willekeurige momenten een weetje uit "Wist je dat..." van de hoofdpagina van de
+Nederlandse Wikipedia, bijvoorbeeld *"Wist je dat hagelslag eerst van anijs was, en pas later van chocolade?"*. Er zijn
+5 weetjes per dag van het jaar, samen ongeveer 1.800.
+
+- **Welke weetjes**: van een willekeurige dag (de meeste afwisseling, ook meerdere per dag) of alleen die van vandaag.
+- Een verteld weetje komt pas na een jaar terug. Johan onthoudt dat in de database (tabel `facts`).
+- Alleen de datum gaat naar Wikipedia; per dag wordt de pagina een week onthouden.
+- **Stem**: zoals ingesteld, dus de Gemini-stem met reservemodellen en Piper als laatste reserve. Een weetje komt
+  bijna nooit terug, dus Johan bewaart het niet na het vertellen.
+- **'s Nachts alvast weetjes maken met de Gemini-stem**: tussen 00:00 en 09:00 maakt Johan zonder publiek alvast
+  weetjes met wat er van de daglimiet over is, zonder iets te zeggen. Overdag vertelt hij die eerst, en dan kosten ze
+  niets. Na het vertellen gooit hij ze weg. Hooguit 40 op voorraad (± 0,8 MB per weetje, samen ± 30 MB); de opslag
+  van de Gemini-stem blijft daarnaast begrensd op 500 bestanden / 200 MB.
+- Het hoort bij de stille momenten hieronder: zelfde rusttijd, wacht op stilte, stopt bij "Hé Johan".
+
 ## Stille momenten
 
-*Willekeurige berichten* en *Willekeurige geluiden* zijn op elkaar en op Johan afgestemd:
+*Willekeurige berichten*, *Willekeurige geluiden* en *Wist je dat* zijn op elkaar en op Johan afgestemd:
 
 - **Nooit tijdens een gesprek met Johan.** Van "Hé Johan" tot 20 seconden na het antwoord (en in de gespreksmodus
   het hele gesprek) wachten ze. Speelt er al iets als iemand Johan aanspreekt, dan stopt het.

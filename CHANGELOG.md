@@ -46,6 +46,11 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
   plus `i_channel_modify_power`.
 
 ### Toegevoegd
+- **Script Wist je dat**: Johan vertelt op willekeurige momenten een weetje uit "Wist je dat..." van de Nederlandse
+  Wikipedia (5 per dag van het jaar), van een willekeurige dag of van vandaag. Een weetje komt pas na een jaar terug.
+  Gebruikt de gewone stem (Gemini met reservemodellen, Piper als laatste reserve) en hoort bij de stille momenten.
+  Optie: 's nachts zonder publiek alvast weetjes maken met wat er van de daglimiet over is (hooguit 40), die overdag
+  niets kosten en na het vertellen weggegooid worden.
 - **Reservemodellen voor de Gemini-stem** (*Instellingen → Gemini-stem*, standaard aan): het gratis voorleesmodel mag
   maar 10 zinnen per dag. Is de limiet van het gekozen model op, dan probeert Johan 3.8 Flash Lite en 3.1 Flash (elk
   een eigen limiet) voordat hij Piper gebruikt. 3.1 Flash is ook als hoofdmodel te kiezen. Een bewaarde tekst komt uit

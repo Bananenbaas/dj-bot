@@ -82,6 +82,10 @@ CREATE TABLE IF NOT EXISTS tts_usage (
     count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (day, kind)
 );
+CREATE TABLE IF NOT EXISTS facts (
+    text    TEXT PRIMARY KEY,
+    said_at INTEGER
+);
 """
 
 MAX_MEMORIES_PER_PERSON = 20
@@ -273,6 +277,24 @@ class Database:
 
     def tts_usage(self, since: str) -> list[sqlite3.Row]:
         return self.query("SELECT day, kind, count FROM tts_usage WHERE day >= ? ORDER BY day", (since,))
+
+    # --- weetjes ---
+
+    def add_facts(self, texts: list[str]) -> None:
+        for text in texts:
+            self.execute("INSERT OR IGNORE INTO facts (text) VALUES (?)", (text,))
+
+    def unsaid_facts(self, texts: list[str] | None = None) -> list[str]:
+        """Nog niet verteld: uit de hele lijst, of alleen uit deze teksten."""
+        known = [r["text"] for r in self.query("SELECT text FROM facts WHERE said_at IS NULL")]
+        if texts is None:
+            return known
+        unsaid = set(known)
+        return [t for t in texts if t in unsaid]
+
+    def fact_said(self, text: str) -> None:
+        self.execute("INSERT INTO facts (text, said_at) VALUES (?, ?) ON CONFLICT(text) DO UPDATE SET said_at = ?",
+                     (text, now_ms(), now_ms()))
 
     # --- log ---
 

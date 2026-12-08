@@ -26,12 +26,13 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/runtime.py    Bot: TS-status (clients/kanalen), events → scripts, say/play/move
   djbot/audio.py      ffmpeg-decode/resample, volume, Player (streamt in realtime, 0,6 s vooruit)
   djbot/scripts/      Script-basis + Field-schema (GUI-formulieren worden hieruit gegenereerd); builtin.py (SinusBot-
-                      opvolgers), extra.py (timers, teams/willekeur, weer/wiki, geplande berichten, peilingen,
-                      statistieken). Een script kan `tools` (AI-functies), `commands()` (!help) en `claims_text`
+                      opvolgers), extra.py (timers, teams/willekeur, weer/wiki, Wist je dat, geplande berichten,
+                      peilingen, statistieken). Een script kan `tools` (AI-functies), `commands()` (!help) en `claims_text`
                       (privébericht niet naar de AI-chat) hebben
   djbot/static/scripts-page.js   pagina Scripts: uitklapstand (localStorage), slotje, slepen/pijltjestoetsen →
                       POST /scripts/order (setting `script_order`; onbekende ids weg, nieuwe achteraan)
-  djbot/info.py       Open-Meteo (geocoding + verwachting, 15 min cache) en Wikipedia (zoeken + samenvatting)
+  djbot/info.py       Open-Meteo (geocoding + verwachting, 15 min cache) en Wikipedia (zoeken + samenvatting; `facts`:
+                      sjabloon "Hoofdpagina - wist je dat <dag> <maand>" via action=parse, <li> met "..." en "?", 7 dagen cache)
   djbot/backup.py     dagelijkse back-up via de SQLite-backup-API → /data/backups (tmp + integrity_check + rename),
                       terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
   djbot/tts/          providers: piper (lokaal), google (onofficieel), gemini (gemini_voice.py: voorleesmodel met de
@@ -41,6 +42,9 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
                       RetryInfo/QuotaFailure, `quota_pause`) en door naar het volgende; andere fout → 1 min alles. Logt
                       zelf (`log`, door Bot gezet). `Bot._gemini_voice` → bij elke fout Piper (`tts_voice`) als reserve.
                       `Bot.fill_window`/`fill_candidates`: nachtvulling van Willekeurige berichten (`night_fill`)
+  tabel facts                weetjes die Johan kent; said_at = verteld (365 dagen, `_maintenance`). Script Facts: voorraad =
+                             onverteld + bewaard met de Gemini-stem (`Bot.voice_cached`), 's nachts `Bot.prefill_voice` (max 40),
+                             na vertellen `Bot.forget_voice`. `UNIQUE_SOURCES` (ai, facts): niet bewaren bij het zeggen
   tabel tts_usage            telling Gemini-stem per dag + soort (gemini/cached/local/fallback + fallback_<reden>), altijd
                              (los van het script Statistieken), 366 dagen (`_maintenance`); vroeger instelling `tts_gemini_usage`
                              (`Bot._migrate` zet die om)
@@ -261,6 +265,8 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **"Willekeurige berichten loopt vast" na een korte tussentijd (2-10 min)** (06-12-2026) → de gedeelde rusttijd
   (`quiet_gap_minutes`, 10 min) wint, en `wait_quiet` wachtte zonder logregel → elke reden één keer per wachtmoment loggen
   (`Bot._waiting`, alleen opvulling) en een waarschuwing op de scriptpagina (`quiet_gap` in `script_ctx`, `AMBIENT_SOURCES`).
+- **Willekeurige Wikipedia-artikelen zijn saai** (09-12-2026: dorpjes, gemeenten) en "vandaag in de geschiedenis" van de
+  Wikimedia-feed bestaat niet voor `nl` (404) → de handgekozen "Wist je dat"-sjablonen per dag van de hoofdpagina.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 
@@ -292,7 +298,7 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   `Assistant.run_tool`). Alleen functies van scripts die aan staan worden aangeboden.
 - **Eén poort voor alle `!`-commando's**: de UID-lijst en wachttijd van Chatcommando's gelden ook voor de
   commando's van andere scripts (`Bot.command_allowed`; zonder Chatcommando's 3 s). Stemmen in een peiling niet.
-- **Stille momenten** (`Bot.wait_quiet`, `quiet_reason`): opvulling (`AMBIENT_SOURCES` = random_tts, random_sounds)
+- **Stille momenten** (`Bot.wait_quiet`, `quiet_reason`): opvulling (`AMBIENT_SOURCES` = random_tts, random_sounds, facts)
   wacht op (1) geen gesprek (`Assistant.engaged()`: Live actief, vraag in behandeling, Johan wacht op een vraag, of
   < 20 s na een `ai`-item in de Player), (2) de gedeelde rusttijd `quiet_gap_minutes` (de eerste die door de poort
   komt, reserveert meteen: geen await tussen controle en `_last_ambient`), (3) optioneel stilte in Johans kanaal

@@ -1,6 +1,7 @@
 """Actuele info zonder sleutel: weer via Open-Meteo, samenvattingen via Wikipedia."""
 from __future__ import annotations
 
+import html.parser
 import json
 import threading
 import time
@@ -23,6 +24,9 @@ WMO = {
     80: "lichte buien", 81: "buien", 82: "zware buien", 85: "sneeuwbuien", 86: "zware sneeuwbuien",
     95: "onweer", 96: "onweer met hagel", 99: "zwaar onweer met hagel",
 }
+MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
+          "november", "december"]
+FACTS_TTL = 7 * 24 * 3600  # de weetjes per dag veranderen zelden
 WEEKDAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
 
 
@@ -171,3 +175,59 @@ def wiki(topic: str, lang: str = "nl", max_chars: int = 700) -> str:
         cut = extract[:max_chars]
         extract = cut[:cut.rfind(". ") + 1] or cut
     return f"{title}: {extract}"
+
+
+class _Items(html.parser.HTMLParser):
+    """Tekst van elke <li>, zonder voetnoten."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: list[str] = []
+        self._buf: list[str] | None = None
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "li":
+            self._buf = []
+        elif tag in ("sup", "style", "script"):
+            self._skip += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("sup", "style", "script"):
+            self._skip = max(0, self._skip - 1)
+        elif tag == "li" and self._buf is not None:
+            self.items.append(" ".join("".join(self._buf).split()))
+            self._buf = None
+
+    def handle_data(self, data):
+        if self._buf is not None and not self._skip:
+            self._buf.append(data)
+
+
+_facts: dict[tuple[int, int], tuple[float, list[str]]] = {}
+
+
+def facts(day: int, month: int) -> list[str]:
+    """Blokkerend. De weetjes van "Wist je dat..." op de hoofdpagina van de Nederlandse Wikipedia voor die dag,
+    als hele zin ("Wist je dat ...?"). InfoError als de pagina niet te halen is."""
+    key = (day, month)
+    with _lock:
+        hit = _facts.get(key)
+    if hit and time.time() - hit[0] < FACTS_TTL:
+        return hit[1]
+    page = f"Sjabloon:Hoofdpagina - wist je dat {day} {MONTHS[month - 1]}"
+    q = urllib.parse.urlencode({"action": "parse", "page": page, "prop": "text", "format": "json",
+                                "formatversion": 2, "disablelimitreport": 1})
+    data = _get(f"https://nl.wikipedia.org/w/api.php?{q}")
+    if "error" in data:
+        raise InfoError(f"Wikipedia: {data['error'].get('code', 'fout')}")
+    parser = _Items()
+    parser.feed(str((data.get("parse") or {}).get("text") or ""))
+    out = []
+    for item in parser.items:
+        # Een weetje begint met "..." en is een vraag; de rest zijn kopjes van de hoofdpagina.
+        if item.startswith("...") and item.endswith("?") and 15 <= len(item) <= 400:
+            out.append("Wist je dat " + item.lstrip(". ").strip())
+    with _lock:
+        _facts[key] = (time.time(), out)
+    return out

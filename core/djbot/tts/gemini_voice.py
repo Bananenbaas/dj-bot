@@ -176,6 +176,11 @@ class GeminiVoiceTTS:
                 return path
         return None
 
+    def forget(self, text: str, voice: str, style: str, chain: list[str]) -> None:
+        prompt = self.prompt(text, style)
+        for m in chain:
+            self._path(m, voice, prompt).unlink(missing_ok=True)
+
     # --- spreken ---
 
     async def speak(self, text: str, voice: str, model: str = DEFAULT_MODEL, style: str = "",

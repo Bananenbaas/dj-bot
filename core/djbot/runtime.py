@@ -47,7 +47,9 @@ DEFAULT_SETTINGS = {
 }
 
 # Opvulling voor stille momenten: wacht op een rustig moment, deelt één rusttijd en wijkt voor een gesprek met Johan.
-AMBIENT_SOURCES = {"random_tts", "random_sounds"}
+AMBIENT_SOURCES = {"random_tts", "random_sounds", "facts"}
+UNIQUE_SOURCES = {"ai", "facts"}  # Gemini-stem niet bewaren: komt (bijna) nooit terug
+FACTS_KEEP_DAYS = 365
 # Johan zelf en de beheerder (testknoppen) wachten nooit; al het andere (welkom, timers, ...) wacht op het einde van een
 # gesprek en speelt daarna alsnog (niet overslaan: een timer mag niet verloren gaan).
 NO_WAIT_SOURCES = {"ai", "web"}
@@ -164,6 +166,8 @@ class Bot:
                     last_cleanup = time.monotonic()
                     self.db.cleanup_log()
                     self.db.execute("DELETE FROM tts_usage WHERE day < ?", (self._day(-TTS_USAGE_KEEP_DAYS),))
+                    self.db.execute("DELETE FROM facts WHERE said_at < ?",
+                                    (int(time.time() * 1000) - FACTS_KEEP_DAYS * 86400 * 1000,))
                 if self.setting("backup_enabled") and await asyncio.to_thread(backup.due, self.cfg.data_dir):
                     await self.make_backup()
             except Exception as exc:  # één fout mag het onderhoud niet voorgoed stoppen
@@ -551,8 +555,9 @@ class Bot:
         self.db.log("info", source, f"zegt: {text}")
         return self.player.enqueue(audio.apply_volume(pcm, vol), f"tts:{text[:40]}", source)
 
-    async def _gemini_voice(self, text: str, source: str) -> bytes | None:
-        """Gemini-stem (zelfde als de gespreksmodus), of None → Piper als reserve."""
+    async def _gemini_voice(self, text: str, source: str, prefill: bool = False) -> bytes | None:
+        """Gemini-stem (zelfde als de gespreksmodus), of None → Piper als reserve. prefill: alleen maken en
+        bewaren (voorraad), niets afspelen en dus ook geen reserve tellen."""
         text = " ".join(text.split())
         if not text:
             return None
@@ -562,10 +567,14 @@ class Bot:
         try:
             pcm, cached, model = await self.tts.gemini.speak(
                 text, self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_model") or DEFAULT_TTS_MODEL,
-                self.setting("tts_gemini_style") or "", persist=source != "ai",
+                self.setting("tts_gemini_style") or "", persist=prefill or source not in UNIQUE_SOURCES,
                 fallback=bool(self.setting("tts_gemini_fallback")))
         except Exception as exc:
             reason = exc.reason if isinstance(exc, GeminiVoiceError) else "error"
+            if prefill:
+                if not (isinstance(exc, GeminiVoiceError) and exc.logged):
+                    self.db.log("warning", source, f"vooraf maken mislukt: {exc}")
+                return None
             self._tts_usage("fallback", reason)
             if not (isinstance(exc, GeminiVoiceError) and exc.logged):  # pauzes meldt de stem zelf, één keer
                 self.db.log("warning", "tts", f"Gemini-stem mislukt, Piper gebruikt: {exc}")
@@ -590,16 +599,36 @@ class Bot:
         now = (now or datetime.now(tz)).astimezone(tz)
         return next_reset(now).astimezone(tz).date() == now.date()
 
+    def voice_fillable(self) -> bool:
+        """Kan de Gemini-stem nu iets nieuws maken (motor Gemini, sleutel, niet alle modellen op hun limiet)?"""
+        return (self.setting("tts_provider") == "gemini" and bool(os.environ.get("GEMINI_API_KEY", "").strip())
+                and self.tts.gemini.available(self.voice_chain()))
+
     def fill_candidates(self, texts: list[str]) -> list[str]:
         """Teksten die de Gemini-stem nog niet bewaard heeft en nu wel kan maken (vullen zonder publiek)."""
-        if self.setting("tts_provider") != "gemini" or not os.environ.get("GEMINI_API_KEY", "").strip():
+        if not self.voice_fillable():
             return []
-        chain = self.voice_chain()
-        if not self.tts.gemini.available(chain):
-            return []
-        voice, style = self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_style") or ""
+        voice, style, chain = self._voice_key()
         return [t for t in texts if " ".join(t.split()) and not self._names_privacy_person(t)
                 and not self.tts.gemini.cached(" ".join(t.split()), voice, style, chain)]
+
+    def _voice_key(self) -> tuple[str, str, list[str]]:
+        return self.assistant.setting("ai_live_voice"), self.setting("tts_gemini_style") or "", self.voice_chain()
+
+    def voice_cached(self, text: str) -> bool:
+        voice, style, chain = self._voice_key()
+        return self.tts.gemini.cached(" ".join(text.split()), voice, style, chain) is not None
+
+    async def prefill_voice(self, text: str, source: str) -> bool:
+        """Alvast met de Gemini-stem maken en bewaren, zonder af te spelen (voorraad voor overdag)."""
+        if not self.fill_candidates([text]):
+            return False
+        return await self._gemini_voice(text, source, prefill=True) is not None
+
+    def forget_voice(self, text: str) -> None:
+        """Bewaarde versie weggooien (verteld en komt niet snel terug)."""
+        voice, style, chain = self._voice_key()
+        self.tts.gemini.forget(" ".join(text.split()), voice, style, chain)
 
     def _names_privacy_person(self, text: str) -> bool:
         low = text.lower()
