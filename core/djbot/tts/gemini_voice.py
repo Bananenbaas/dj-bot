@@ -23,6 +23,8 @@ MODELS = [
 SHORT = {"gemini-3.8-flash-tts": "3.8 Flash", "gemini-3.8-flash-lite-tts": "3.8 Flash Lite",
          "gemini-3.1-flash-tts-preview": "3.1 Flash"}
 DEFAULT_MODEL = MODELS[0][0]
+# 3.1 kent geen speech_metadata en volgt een regieaanwijzing in de tekst; 3.8 zou die hardop voorlezen.
+INLINE_STYLE = {"gemini-3.1-flash-tts-preview"}
 CACHE_MAX_FILES = 500
 CACHE_MAX_BYTES = 200 * 1024 * 1024
 PAUSE_ERROR_S = 60
@@ -160,26 +162,30 @@ class GeminiVoiceTTS:
         return (await self.speak(text, voice))[0]
 
     @staticmethod
-    def prompt(text: str, style: str) -> str:
-        return f"Zeg {style}: {text}" if style else text
+    def prompt(model: str, text: str, style: str) -> tuple[str, str]:
+        """(tekst voor Google, stijl als speech_metadata)."""
+        if style and model in INLINE_STYLE:
+            return f"Zeg {style}: {text}", ""
+        return text, style
 
-    def _path(self, model: str, voice: str, prompt: str) -> Path:
-        digest = hashlib.sha256(f"{model}\n{voice}\n{prompt}".encode()).hexdigest()
+    def _path(self, model: str, voice: str, text: str, style: str) -> Path:
+        sent, meta = self.prompt(model, text, style)
+        # Stijl apart in de sleutel: oude opnames met de voorgelezen aanwijzing worden niet hergebruikt.
+        key = f"{model}\n{voice}\n{sent}" + (f"\nstyle={meta}" if meta else "")
+        digest = hashlib.sha256(key.encode()).hexdigest()
         return self.cache_dir / f"{digest}.pcm"
 
     def cached(self, text: str, voice: str, style: str, chain: list[str]) -> Path | None:
         """Bewaarde versie van deze tekst, van welk model in de rij ook (eerst het gekozen model)."""
-        prompt = self.prompt(text, style)
         for m in chain:
-            path = self._path(m, voice, prompt)
+            path = self._path(m, voice, text, style)
             if path.is_file() and path.stat().st_size:
                 return path
         return None
 
     def forget(self, text: str, voice: str, style: str, chain: list[str]) -> None:
-        prompt = self.prompt(text, style)
         for m in chain:
-            self._path(m, voice, prompt).unlink(missing_ok=True)
+            self._path(m, voice, text, style).unlink(missing_ok=True)
 
     # --- spreken ---
 
@@ -202,14 +208,14 @@ class GeminiVoiceTTS:
         key = os.environ.get("GEMINI_API_KEY", "").strip()
         if not key:
             raise GeminiVoiceError("GEMINI_API_KEY ontbreekt", "nokey")
-        prompt = self.prompt(text, style)
         tried = False
         for m in chain:
             if self._limit(m):
                 continue
             tried = True
             try:
-                raw, mime = await asyncio.to_thread(llm.generate_speech, key, m, voice, prompt)
+                sent, meta = self.prompt(m, text, style)
+                raw, mime = await asyncio.to_thread(llm.generate_speech, key, m, voice, sent, style=meta)
             except llm.LLMError as exc:
                 self._failed(str(exc))
                 reason = _reason(exc)
@@ -224,7 +230,7 @@ class GeminiVoiceTTS:
                 raise GeminiVoiceError(str(exc), reason, logged=True) from exc
             pcm = await self._decode(raw, mime)
             if persist:
-                await asyncio.to_thread(self._store, self._path(m, voice, prompt), pcm)
+                await asyncio.to_thread(self._store, self._path(m, voice, text, style), pcm)
             return pcm, False, m
         if not tried:
             raise GeminiVoicePaused("limiet van alle modellen bereikt", "quota")

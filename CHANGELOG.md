@@ -7,6 +7,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- Met een spreekstijl (Instellingen) las de Gemini-stem de stijl hardop voor (*"Zeg vrolijk: …"*): de 3.8-modellen
+  lezen de tekst letterlijk voor. De stijl gaat nu als los veld mee naar Google; alleen het oudere reservemodel 3.1 krijgt
+  hem nog in de tekst. Opnames met de voorgelezen stijl worden niet meer gebruikt en worden vanzelf opnieuw gemaakt.
 - Willekeurige berichten leken vast te lopen als de tussentijd in het script korter was dan de gedeelde rusttijd
   (standaard 10 minuten): Johan wachtte dan zonder iets te melden. Het logboek zegt nu waarop hij wacht en tot hoe laat
   (*"wacht op de rusttijd (tot 15:07)"*, *"wacht: er wordt gepraat"*), één keer per reden. De pagina van Willekeurige

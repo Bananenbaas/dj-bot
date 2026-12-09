@@ -36,7 +36,7 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/backup.py     dagelijkse back-up via de SQLite-backup-API → /data/backups (tmp + integrity_check + rename),
                       terugzetten in de lopende verbinding (Database.restore_from) na een veiligheidskopie
   djbot/tts/          providers: piper (lokaal), google (onofficieel), gemini (gemini_voice.py: voorleesmodel met de
-                      Live-stemmen; opslag in /data/tts-cache op sha256(model, stem, prompt), LRU 500 bestanden/200 MB;
+                      Live-stemmen; opslag in /data/tts-cache op sha256(model, stem, tekst, stijl), LRU 500 bestanden/200 MB;
                       opslag gezocht over alle modellen in de rij). Rij `chain()`: gekozen model, dan de andere uit
                       `MODELS` (setting `tts_gemini_fallback`). 429 → alleen dat model een pauze (`limits`, duur uit
                       RetryInfo/QuotaFailure, `quota_pause`) en door naar het volgende; andere fout → 1 min alles. Logt
@@ -246,6 +246,10 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Willekeurig geluid door een Live-gesprek heen** (02-12-2026) → Live-audio gaat rechtstreeks naar de bridge, buiten
   de Player om, en de opvulscripts wisten niets van een gesprek; ook hadden ze elk een eigen klok → stille momenten
   (zie Bewuste keuzes).
+- **Gemini-stem sprak de spreekstijl uit** ("Zeg vrolijk: …", 09-12-2026) → Gemini 3.8 TTS leest de tekst letterlijk voor →
+  stijl als `speech_metadata.style` in het part (`generate_speech(style=)`); alleen 3.1 (`INLINE_STYLE`) houdt "Zeg <stijl>: ".
+  De opslagsleutel bevat de stijl apart (`style=`), zodat oude 3.8-opnames met de voorgelezen aanwijzing niet terugkomen.
+  Getest op 3.8 Flash Lite (Vosk-transcriptie zonder stijlwoorden).
 - **Gemini-voorleesmodel geeft `audio/wav` (24 kHz, RIFF) terug** (05-12-2026), niet ruwe L16 zoals in de docs →
   op `RIFF` controleren en via ffmpeg (`decode_bytes`) naar 48 kHz; L16 met `rate=` blijft als tweede pad.
 - **Standaard Live-stem was `None` op de instellingenpagina** → `ai_live_voice` staat in `AI_DEFAULTS`, niet in

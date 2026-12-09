@@ -82,10 +82,15 @@ def _request(method: str, path: str, key: str, body: dict | None = None, timeout
         raise LLMError(f"Gemini onbereikbaar: {exc}") from exc
 
 
-def generate_speech(key: str, model: str, voice: str, prompt: str, timeout: float = 10) -> tuple[bytes, str]:
-    """Voorleesmodel: geeft (audio, mimeType). Gezien: audio/wav (24 kHz) of audio/L16;rate=24000."""
+def generate_speech(key: str, model: str, voice: str, prompt: str, timeout: float = 10,
+                    style: str = "") -> tuple[bytes, str]:
+    """Voorleesmodel: geeft (audio, mimeType). Gezien: audio/wav (24 kHz) of audio/L16;rate=24000.
+    style gaat als speech_metadata mee (3.8 leest de tekst letterlijk voor)."""
+    part: dict = {"text": prompt}
+    if style:
+        part["speech_metadata"] = {"style": style}
     body = {
-        "contents": [{"parts": [{"text": prompt}]}],
+        "contents": [{"parts": [part]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
