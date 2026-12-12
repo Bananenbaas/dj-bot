@@ -30,6 +30,7 @@ IN_CHUNK_48K = 4800 * 2  # 100 ms op 48 kHz, in bytes
 # beslist zelf na hoeveel stilte de beurt voorbij is (pause_ms).
 SILENCE_16K = b"\0" * 3200  # 100 ms op 16 kHz
 SILENCE_AFTER_S = 0.2  # zo lang geen spraak, dan stilte aanvullen
+AWAIT_MAX_S = 10.0  # zo lang na de spreker wachten op een antwoord van Gemini, daarna telt de stilte toch
 BARGE_IN_S = 0.3  # zo lang doorpraten terwijl Johan spreekt, dan stopt hij (geen kuchje)
 MAX_SESSION_S = 300
 # Na een stopzin in de transcriptie wachten op het einde van de beurt (Gemini begint te antwoorden), met als vangnet
@@ -98,6 +99,7 @@ class LiveSession:
         self._burst_start = 0.0  # begin van de huidige spraakstoot van de spreker
         self._playing_until = 0.0  # tot wanneer Johans antwoord nog in de uitvoerbuffer zit
         self._generating = False  # Gemini stuurt audio van een beurt die nog niet klaar is
+        self._awaiting = True  # de spreker zei iets en Johan heeft nog niet geantwoord (de eerste vraag ook)
         self._discard = False  # rest van een onderbroken beurt weggooien
         self._tasks: set[asyncio.Task] = set()
         self._started = time.monotonic()
@@ -130,6 +132,7 @@ class LiveSession:
         if now - self._last_feed > SILENCE_AFTER_S:
             self._burst_start = now
         self._last_activity = self._last_feed = now
+        self._awaiting = True
         if now - self._burst_start >= BARGE_IN_S and now < self._playing_until:
             self._barge_in()
         self._buf += pcm48
@@ -261,8 +264,10 @@ class LiveSession:
         while self.active:
             await asyncio.sleep(0.25)
             now = time.monotonic()
-            # Gemini levert sneller dan realtime: de stilte begint pas als Johan uitgesproken is.
-            if now - max(self._last_activity, self._playing_until) > self.idle_s:
+            # De stilte telt alleen als niemand aan de beurt is: niet terwijl de spreker praat, Johan nadenkt
+            # (tot AWAIT_MAX_S) of Johan nog praat (Gemini levert sneller dan realtime).
+            thinking = self._awaiting and now - max(self._last_activity, self._last_feed) < AWAIT_MAX_S
+            if not thinking and now - max(self._last_activity, self._playing_until) > self.idle_s:
                 await self._ws_close("stilte")
                 return
             if now - self._started > MAX_SESSION_S:
@@ -312,6 +317,9 @@ class LiveSession:
                     self._turn_heard += heard
                     self._check_stop()
                 self._said += (sc.get("outputTranscription") or {}).get("text", "")
+                if sc.get("turnComplete") and self._generating and not self._discard:
+                    # Johan heeft geantwoord. Niet bij een beurt zonder audio (na een functie) of een afgebroken beurt.
+                    self._awaiting = False
                 if sc.get("interrupted") or sc.get("turnComplete"):
                     self._generating = self._discard = False
                     self._turn_heard = ""

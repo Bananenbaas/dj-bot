@@ -42,7 +42,7 @@
   </div>
   <div class="field {% if errors.ai_live_idle %}has-error{% endif %}">
     <label for="ai_live_idle">Gesprek sluit na zoveel seconden stilte</label>
-    <input id="ai_live_idle" name="ai_live_idle" type="number" min="5" max="120" value="{{ values.ai_live_idle }}">
+    <input id="ai_live_idle" name="ai_live_idle" type="number" min="2" max="120" value="{{ values.ai_live_idle }}">
   </div>
   <div class="field {% if errors.ai_live_pause %}has-error{% endif %}">
     <label for="ai_live_pause">Pauze voordat Johan antwoordt (milliseconden)</label>
