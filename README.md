@@ -309,7 +309,7 @@ Twee modi (AI-pagina):
   met een Google-stem (bijv. Orus). Een accent vraag je via de persoonlijkheid ("praat plat Rotterdams …").
   Praat je door hem heen, dan stopt hij meteen (alleen de gesprekspartner kan hem onderbreken, anderen niet).
   Met **Pauze voordat Johan antwoordt** (standaard 800 ms) stel je in hoe lang je stil moet zijn voordat je
-  vraag klaar is: hoger als hij je bij een adempauze al onderbreekt. Het gesprek sluit na een stilte.
+  vraag klaar is: hoger als hij je bij een adempauze al onderbreekt. Het gesprek sluit na een stilte; die telt pas als Johan uitgesproken is.
 
 Extra:
 

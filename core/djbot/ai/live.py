@@ -261,7 +261,8 @@ class LiveSession:
         while self.active:
             await asyncio.sleep(0.25)
             now = time.monotonic()
-            if now - self._last_activity > self.idle_s:
+            # Gemini levert sneller dan realtime: de stilte begint pas als Johan uitgesproken is.
+            if now - max(self._last_activity, self._playing_until) > self.idle_s:
                 await self._ws_close("stilte")
                 return
             if now - self._started > MAX_SESSION_S:

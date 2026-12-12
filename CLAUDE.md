@@ -59,7 +59,7 @@ core/           Python 3.12: FastAPI + Jinja2 + HTMX (gevendord, geen CDN), SQLi
   djbot/ai/live.py        gespreksmodus: Gemini Live via websocket (gemini-3.8-live), audio van één spreker
                           (route_voice/route_end in Listener), antwoord 24→48 kHz direct naar de bridge,
                           stilte aanvullen (pacer) + VAD van Gemini (ai_live_pause), lokale barge-in,
-                          'interrupted' → clear_audio, tool 'onthoud', sluit na stilte/5 min. Stop: functie 'stop'
+                          'interrupted' → clear_audio, tool 'onthoud', sluit na stilte (gerekend vanaf `_playing_until`, het einde van Johans antwoord)/5 min. Stop: functie 'stop'
                           (Gemini) én `is_stop` op de inputTranscription van de lopende beurt (stopt zodra Gemini antwoordt,
                           anders na pauze + 0,6 s; meer woorden = geen stop); na een stop geen audio meer naar de bridge
   djbot/ai/assistant.py   limieten, gespreksgeheugen, privéchat (chat(): tekstmodel, geschiedenis per UID,
@@ -246,6 +246,8 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
 - **Willekeurig geluid door een Live-gesprek heen** (02-12-2026) → Live-audio gaat rechtstreeks naar de bridge, buiten
   de Player om, en de opvulscripts wisten niets van een gesprek; ook hadden ze elk een eigen klok → stille momenten
   (zie Bewuste keuzes).
+- **Gesprek sloot vlak na een lang antwoord** (12-12-2026) → Live levert audio sneller dan realtime en de watchdog telde de
+  stiltetijd vanaf het laatste ontvangen stukje → stilte rekenen vanaf `max(_last_activity, _playing_until)`.
 - **Gemini-stem sprak de spreekstijl uit** ("Zeg vrolijk: …", 09-12-2026) → Gemini 3.8 TTS leest de tekst letterlijk voor →
   stijl als `speech_metadata.style` in het part (`generate_speech(style=)`); alleen 3.1 (`INLINE_STYLE`) houdt "Zeg <stijl>: ".
   De opslagsleutel bevat de stijl apart (`style=`), zodat oude 3.8-opnames met de voorgelezen aanwijzing niet terugkomen.

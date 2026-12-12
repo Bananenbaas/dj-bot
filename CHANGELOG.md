@@ -7,6 +7,9 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 ## [Unreleased]
 
 ### Opgelost
+- In de gespreksmodus begon de stiltetijd ("gesprek sluit na zoveel seconden stilte") al te lopen terwijl Johan nog
+  praatte: Google levert het antwoord sneller aan dan Johan het uitspreekt. Na een lang verhaal was het gesprek dan
+  (bijna) voorbij en reageerde hij niet meer op je antwoord. De stiltetijd telt nu pas als Johan uitgesproken is.
 - Met een spreekstijl (Instellingen) las de Gemini-stem de stijl hardop voor (*"Zeg vrolijk: …"*): de 3.8-modellen
   lezen de tekst letterlijk voor. De stijl gaat nu als los veld mee naar Google; alleen het oudere reservemodel 3.1 krijgt
   hem nog in de tekst. Opnames met de voorgelezen stijl worden niet meer gebruikt en worden vanzelf opnieuw gemaakt.
