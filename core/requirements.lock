@@ -6,7 +6,7 @@ certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.3
 click==8.5.1
-fastapi==0.165.0
+fastapi==0.168.5
 flatbuffers==25.12.19
 h11==0.16.0
 idna==3.20
@@ -17,12 +17,12 @@ onnxruntime==1.32.0
 opentelemetry-api==1.45.2
 packaging==26.4
 pathvalidate==3.3.1
-piper-tts==1.8.0
+piper-tts==1.9.2
 protobuf==7.36.2
 pycparser==3.12
 pydantic==2.14.4
 pydantic_core==2.50.5
-python-multipart==0.0.34
+python-multipart==0.0.37
 requests==2.34.2
 srt==3.5.3
 starlette==1.10.0
@@ -31,6 +31,6 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6
 urllib3==2.8.0
-uvicorn==0.55.0
+uvicorn==0.58.0
 vosk==0.3.45
 websockets==17.4

@@ -275,6 +275,10 @@ TCP, frames `[type:1][len:4 BE][payload]`. Eerste frame van de core is `0x00 AUT
   (`Bot._waiting`, alleen opvulling) en een waarschuwing op de scriptpagina (`quiet_gap` in `script_ctx`, `AMBIENT_SOURCES`).
 - **Willekeurige Wikipedia-artikelen zijn saai** (09-12-2026: dorpjes, gemeenten) en "vandaag in de geschiedenis" van de
   Wikimedia-feed bestaat niet voor `nl` (404) → de handgekozen "Wist je dat"-sjablonen per dag van de hoofdpagina.
+- **Dependabot-PR's voor pip veranderden niets aan het image** (28-12-2026) → het image installeert `core/requirements.lock`,
+  Dependabot past alleen `requirements.txt` aan → bijwerken in beide; het lockbestand opnieuw maken in python:3.12-slim
+  met de oude lock als constraints (zonder de bijgewerkte pakketten), dan verandert alleen wat nodig is.
+- **Python 3.15 (Dependabot-PR #1) bouwt niet**: `onnxruntime` (nodig voor Piper) heeft geen wheel voor 3.15 → bij 3.12 blijven.
 - **TS3 plugin-SDK-headers zijn © TeamSpeak** → niet vendoren; worden bij het bouwen gepind
   (commit-SHA) gedownload.
 

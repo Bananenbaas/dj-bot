@@ -182,6 +182,8 @@ Alle noemenswaardige wijzigingen in dit project. Formaat volgens
 - `tools/bridge_probe.py` om de bridge te testen.
 
 ### Gewijzigd
+- Dependencies bijgewerkt: FastAPI 0.168.5, Uvicorn 0.58.0, python-multipart 0.0.37 en Piper 1.9.2, ook in
+  `requirements.lock` (daaruit bouwt het image; Dependabot werkt alleen `requirements.txt` bij).
 - Welkom: gebruikt de uitspraaknaam en speelt het binnenkomgeluid af. Een UID met een lege tekst zegt niets
   (zoals bij SinusBot).
 - AI: na alleen "Hé Johan" negeert Johan geluid zonder verstaanbare vraag en blijft hij luisteren. Bij een
